@@ -36,3 +36,19 @@ type ChatResponse struct {
 	Model    string //实际使用了哪个模型
 	Usage    Usage  //Usage结构体：Token 用量本身就是一组相关数据。独立出来后，响应结构会更清晰，未来增加其他用量字段也更方便
 }
+
+// StreamEvent 表示一次流式模型调用产生的事件
+type StreamEvent struct {
+	//Delta 表示本次新增的文本片段
+	//Delta 是增量，不是完整答案。需要把每次收到的片段拼接起来输出一段话
+	Delta string
+
+	//Usage 表示模型用量信息，可能为空
+	Usage *Usage
+
+	//Done 表示流式生成是否正常结束
+	Done bool
+
+	//Err 表示流式生成过程中发生的错误
+	Err error
+}
