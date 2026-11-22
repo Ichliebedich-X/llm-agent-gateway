@@ -8,7 +8,7 @@ import (
 
 // Gateway 负责模型调用的业务编排
 type Gateway struct {
-	//provider 并不是某个具体的 MockProvider，而是一个接口类型
+	//provider并不是某个具体的 MockProvider，而是一个接口类型
 	//Gateway不需要知道底层用的是哪个模型
 	provider llm.Provider
 }
@@ -31,4 +31,12 @@ func (g *Gateway) Chat(
 	req llm.ChatRequest,
 ) (llm.ChatResponse, error) {
 	return g.provider.Chat(ctx, req)
+}
+
+// ChatStream 将流调用转发给 Provider
+func (g *Gateway) ChatStream(
+	ctx context.Context,
+	req llm.ChatRequest,
+) (<-chan llm.StreamEvent, error) {
+	return g.provider.ChatStream(ctx, req)
 }

@@ -31,6 +31,16 @@ func (f *fakeProvider) Chat(
 	return f.response, f.err
 }
 
+func (f *fakeProvider) ChatStream(
+	ctx context.Context,
+	req llm.ChatRequest,
+) (<-chan llm.StreamEvent, error) {
+	events := make(chan llm.StreamEvent)
+	close(events)
+
+	return events, nil
+}
+
 func TestGatewayChat(t *testing.T) {
 	// 准备假 Provider
 	fake := &fakeProvider{
