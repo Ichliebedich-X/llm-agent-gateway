@@ -28,6 +28,7 @@ type ChatCompletionRequest struct {
 	Model     string        `json:"model"`
 	Messages  []ChatMessage `json:"messages"`
 	MaxTokens int           `json:"max_tokens"`
+	Stream    bool          `json:"stream"` //通过 stream 字段选择响应方式：普通/流式
 }
 
 // ChatCompletionResponse 表示聊天接口返回给客户端的数据
@@ -55,9 +56,17 @@ type APIError struct {
 	Message string `json:"message"`
 }
 
-// ChatGateway 是 Handler 所需的最小业务接口
+// ChatGateway 普通聊天调用能力
 type ChatGateway interface {
 	Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatResponse, error)
+}
+
+// StreamChatGateway 流式聊天调用能力
+type StreamChatGateway interface {
+	ChatStream(
+		ctx context.Context,
+		req llm.ChatRequest,
+	) (<-chan llm.StreamEvent, error)
 }
 
 // NewChatHandler 创建聊天接口 Handler
@@ -164,7 +173,25 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 			MaxTokens: input.MaxTokens,
 		}
 
-		// 调用 Gateway
+		// 调用 Gateway 分流判断：
+		//1.流式调用
+		if input.Stream {
+			streamGW, ok := gw.(StreamChatGateway)
+			if !ok {
+				writeError(
+					w,
+					http.StatusNotImplemented,
+					"stream_not_supported",
+					"streaming is not supported",
+				)
+				return
+			}
+
+			handleChatStream(w, r, streamGW, req)
+			return
+		}
+
+		//2.普通调用
 		resp, err := gw.Chat(r.Context(), req)
 		if err != nil {
 			log.Printf("chat gateway failed: %v", err)
