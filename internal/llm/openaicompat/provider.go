@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -13,9 +14,9 @@ import (
 	"llm-agent-gateway/internal/llm"
 )
 
-const providerName = "openaicompat"
+const maxErrorBodySize = 4 * 1024
 
-// Provider 实现 OpenAI-compatible 协议的普通和流式聊天调用。
+// Provider 实现 OpenAI-compatible 协议的普通和流式聊天调用
 type Provider struct {
 	baseURL string
 	apiKey  string
@@ -112,7 +113,7 @@ func (p *Provider) Chat(
 
 	//7.处理上游非 2xx 响应
 	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
-		return result, classifyHTTPError(httpResp.StatusCode)
+		return result, readUpstreamError(httpResp)
 	}
 
 	// 8. 解析上游响应
@@ -152,36 +153,49 @@ func (p *Provider) Chat(
 	return result, nil
 }
 
-// ChatStream
-func (p *Provider) ChatStream(
-	ctx context.Context,
-	req llm.ChatRequest,
-) (<-chan llm.StreamEvent, error) {
-	return nil, errors.New("ChatStream 尚未实现")
+// readUpstreamError 有限制地读取上游错误响应体，
+// 但不把原始响应内容放进返回给调用方的错误信息
+func readUpstreamError(resp *http.Response) *llm.ProviderError {
+	body, readErr := io.ReadAll(
+		io.LimitReader(resp.Body, maxErrorBodySize),
+	)
+
+	// 只保留状态码和读取情况，不保留可能包含敏感信息的原始响应内容
+	internalErr := fmt.Errorf(
+		"upstream returned HTTP %d; error body bytes read: %d",
+		resp.StatusCode,
+		len(body),
+	)
+
+	if readErr != nil {
+		internalErr = fmt.Errorf("%w; reading error body failed: %v", internalErr, readErr)
+	}
+
+	return classifyHTTPError(resp.StatusCode, internalErr)
 }
 
-// classifyHTTPError 根据上游 HTTP 状态码转换错误类型
-func classifyHTTPError(statusCode int) *llm.ProviderError {
+// classifyHTTPError 根据上游 HTTP 状态码转换成统一错误类型
+func classifyHTTPError(statusCode int, cause error) *llm.ProviderError {
 	switch statusCode {
 	case http.StatusBadRequest:
 		return llm.NewProviderError(
 			llm.ErrorCodeInvalidRequest,
 			"模型服务拒绝了请求",
-			nil,
+			cause,
 		)
 
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return llm.NewProviderError(
 			llm.ErrorCodeAuthentication,
 			"模型服务认证失败",
-			nil,
+			cause,
 		)
 
 	case http.StatusTooManyRequests:
 		return llm.NewProviderError(
 			llm.ErrorCodeRateLimited,
 			"模型服务请求频率超限",
-			nil,
+			cause,
 		)
 
 	case http.StatusBadGateway,
@@ -190,7 +204,7 @@ func classifyHTTPError(statusCode int) *llm.ProviderError {
 		return llm.NewProviderError(
 			llm.ErrorCodeUnavailable,
 			"模型服务暂时不可用",
-			nil,
+			cause,
 		)
 
 	default:
@@ -198,14 +212,22 @@ func classifyHTTPError(statusCode int) *llm.ProviderError {
 			return llm.NewProviderError(
 				llm.ErrorCodeUpstreamError,
 				"模型服务发生错误",
-				nil,
+				cause,
 			)
 		}
 
 		return llm.NewProviderError(
 			llm.ErrorCodeUpstreamError,
 			"模型服务返回异常状态码",
-			nil,
+			cause,
 		)
 	}
+}
+
+// ChatStream
+func (p *Provider) ChatStream(
+	ctx context.Context,
+	req llm.ChatRequest,
+) (<-chan llm.StreamEvent, error) {
+	return nil, errors.New("ChatStream 尚未实现")
 }

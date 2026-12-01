@@ -35,19 +35,22 @@ type chatUsage struct {
 	TotalTokens      int `json:"total_tokens"`
 }
 
-//type completionError struct {
-//	Message string          `json:"message"`
-//	Type    string          `json:"type"`
-//	Code    json.RawMessage `json:"code"`
-//}
-//
-//func toHTTPMessages(messages []llm.Message) []completionMessage {
-//	result := make([]completionMessage, 0, len(messages))
-//	for _, message := range messages {
-//		result = append(result, completionMessage{
-//			Role:    string(message.Role),
-//			Content: message.Content,
-//		})
-//	}
-//	return result
-//}
+// chatCompletionChunk 表示上游 SSE 流式响应中的一块流式数据
+type chatCompletionChunk struct {
+	ID      string            `json:"id"`
+	Model   string            `json:"model"`
+	Choices []chatChunkChoice `json:"choices"`
+	Usage   *chatUsage        `json:"usage,omitempty"` //使用指针是为了区分上游没有提供 Usage 和提供了一个具体的用量对象
+}
+
+// chatChunkChoice 表示流式响应中的一条候选内容
+type chatChunkChoice struct {
+	Index int            `json:"index"`
+	Delta chatChunkDelta `json:"delta"`
+}
+
+// chatChunkDelta 表示本次增量生成的内容
+type chatChunkDelta struct {
+	Role    string `json:"role,omitempty"`
+	Content string `json:"content,omitempty"`
+}
