@@ -81,7 +81,7 @@ func (p *Provider) Chat(
 	}
 
 	//5.设置请求头
-	httpReq.Header.Set("Context-Type", "application/json")
+	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
 
 	//6.发送请求
@@ -127,7 +127,8 @@ func (p *Provider) Chat(
 	}
 
 	// 9. 检查是否存在有效的模型回答
-	if len(upstreamResp.Choices) == 0 {
+	if len(upstreamResp.Choices) == 0 ||
+		upstreamResp.Choices[0].Message == nil {
 		return result, llm.NewProviderError(
 			llm.ErrorCodeUpstreamError,
 			"模型服务未返回有效回答",

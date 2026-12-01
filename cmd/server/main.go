@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"llm-agent-gateway/internal/gateway"
 	"llm-agent-gateway/internal/httpapi"
-	"llm-agent-gateway/internal/llm"
+	"llm-agent-gateway/providerfactory"
 	"log/slog"
 	"net/http"
 	"os"
@@ -44,8 +44,11 @@ func run() error {
 		"provider", cfg.ModelProvider,
 	)
 
-	// 4. 创建 Provider
-	provider := llm.MockProvider{}
+	// 4. 根据配置创建 Provider
+	provider, err := providerfactory.New(cfg)
+	if err != nil {
+		return fmt.Errorf("创建模型服务提供方失败: %w", err)
+	}
 
 	// 5. 创建 Gateway，并注入 Provider
 	gw := gateway.New(provider)
