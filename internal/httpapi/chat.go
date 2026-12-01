@@ -194,7 +194,7 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 		//2.普通调用
 		resp, err := gw.Chat(r.Context(), req)
 		if err != nil {
-			log.Printf("chat gateway failed: %v", err)
+			log.Printf("聊天网关调用失败: %v", err)
 
 			if errors.Is(err, context.DeadlineExceeded) {
 				writeError(w, http.StatusGatewayTimeout,

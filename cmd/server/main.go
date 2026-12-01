@@ -20,7 +20,7 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("Server stopped with error", "err", err)
+		slog.Error("服务器出现错误并停止运行", "err", err)
 		os.Exit(1)
 	}
 }
@@ -29,14 +29,14 @@ func run() error {
 	//1.读取配置
 	cfg, err := config.Load()
 	if err != nil {
-		return fmt.Errorf("load config failed: %w", err)
+		return fmt.Errorf("加载配置失败: %w", err)
 	}
 
 	//2.初始化 logger
 	log := logger.New(cfg.LogLevel)
 
 	//3.输出一条结构化启动日志
-	log.Info("server starting",
+	log.Info("服务器启动中",
 		"service", "llm-agent-gateway",
 		"env", cfg.AppEnv,
 		"addr", cfg.HTTPAddr,
@@ -77,7 +77,7 @@ func run() error {
 	serverErr := make(chan error, 1)
 
 	go func() {
-		log.Info("http server listening", "addr", server.Addr)
+		log.Info("HTTP 服务器正在监听", "addr", server.Addr)
 		//ListenAndServe() 是阻塞调用。如果直接在主 goroutine 中执行，程序就没有机会同时等待退出信号
 		serverErr <- server.ListenAndServe()
 	}()
@@ -87,13 +87,13 @@ func run() error {
 	case err := <-serverErr:
 		// HTTP 服务自行退出
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return fmt.Errorf("http server failed: %w", err)
+			return fmt.Errorf("HTTP 服务器故障: %w", err)
 		}
 		return nil
 
 	case <-ctx.Done():
 		// 收到退出信号
-		log.Info("shutdown signal received")
+		log.Info("收到退出信号")
 	}
 
 	//11.有序关闭 HTTP 服务
@@ -105,20 +105,20 @@ func run() error {
 	defer cancel()
 
 	if err := server.Shutdown(shutdownCtx); err != nil {
-		log.Error("graceful shutdown failed", "err", err)
+		log.Error("优雅关闭失败", "err", err)
 
 		//超时后尝试强制关闭
 		if closeErr := server.Close(); closeErr != nil {
-			log.Error("force close failed", "err", closeErr)
+			log.Error("强制关闭失败", "err", closeErr)
 		}
 	}
 
 	//12.等待 HTTP服务退出
 	err = <-serverErr
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("http server failed during shutdown:%w", err)
+		return fmt.Errorf("HTTP 服务器在关闭期间发生故障: %w", err)
 	}
 
-	log.Info("server shutdown complete")
+	log.Info("服务器已关闭")
 	return nil
 }

@@ -42,7 +42,7 @@ func handleChatStream(
 	// 因此仍然可以返回普通 JSON 错误
 	events, err := gw.ChatStream(r.Context(), req)
 	if err != nil {
-		log.Printf("chat stream initialization failed: %v", err)
+		log.Printf("聊天流初始化失败: %v", err)
 
 		if errors.Is(err, context.DeadlineExceeded) {
 			writeError(
@@ -85,7 +85,7 @@ func handleChatStream(
 
 			// 处理流式生成期间发生的错误
 			if event.Err != nil {
-				log.Printf("chat stream failed: %v", event.Err)
+				log.Printf("聊天流生成失败: %v", event.Err)
 
 				errData := map[string]string{
 					"code":    "stream_error",
@@ -112,7 +112,7 @@ func handleChatStream(
 				}
 
 				if err := writeSSEEvent(w, controller, "message", data); err != nil {
-					log.Printf("write SSE event failed: %v", err)
+					log.Printf("写入 SSE 事件失败: %v", err)
 					return
 				}
 			}
@@ -134,7 +134,7 @@ func writeSSEEvent(
 ) error {
 	encoded, err := json.Marshal(data)
 	if err != nil {
-		return fmt.Errorf("marshal SSE data: %w", err)
+		return fmt.Errorf("序列化 SSE 数据失败: %w", err)
 	}
 
 	if _, err := fmt.Fprintf(
@@ -143,11 +143,11 @@ func writeSSEEvent(
 		eventName,
 		encoded,
 	); err != nil {
-		return fmt.Errorf("write SSE event: %w", err)
+		return fmt.Errorf("写入 SSE 事件失败: %w", err)
 	}
 
 	if err := controller.Flush(); err != nil {
-		return fmt.Errorf("flush SSE event: %w", err)
+		return fmt.Errorf("刷新 SSE 事件失败: %w", err)
 	}
 
 	return nil
@@ -166,11 +166,11 @@ func writeSSERawEvent(
 		eventName,
 		data,
 	); err != nil {
-		return fmt.Errorf("write SSE event: %w", err)
+		return fmt.Errorf("写入 SSE 事件失败: %w", err)
 	}
 
 	if err := controller.Flush(); err != nil {
-		return fmt.Errorf("flush SSE event: %w", err)
+		return fmt.Errorf("刷新 SSE 事件失败: %w", err)
 	}
 
 	return nil

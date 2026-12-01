@@ -1,0 +1,211 @@
+package openaicompat
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"llm-agent-gateway/internal/llm"
+)
+
+const providerName = "openaicompat"
+
+// Provider 实现 OpenAI-compatible 协议的普通和流式聊天调用。
+type Provider struct {
+	baseURL string
+	apiKey  string
+	timeout time.Duration
+	client  *http.Client
+}
+
+// New 创建真实 Provider。API Key 只保存在内存中，不写日志
+func New(baseURL, apiKey string, timeout time.Duration) *Provider {
+	return &Provider{
+		baseURL: strings.TrimRight(baseURL, "/"),
+		apiKey:  apiKey,
+		timeout: timeout,
+		client:  &http.Client{},
+	}
+}
+
+func (p *Provider) Name() string {
+	return "openaicompat"
+}
+
+// Chat暂时负责普通的非流式模式调用
+func (p *Provider) Chat(
+	ctx context.Context,
+	req llm.ChatRequest,
+) (llm.ChatResponse, error) {
+	var result llm.ChatResponse
+
+	//1.为本次请求设置超过时间
+	ctx, cancle := context.WithTimeout(ctx, p.timeout)
+	defer cancle()
+
+	//2.将内部请求转换成为上游 api 请求
+	upstreamReq := chatCompletionRequest{
+		Model:     req.Model,
+		MaxTokens: req.MaxTokens,
+		Stream:    false,
+	}
+
+	for _, msg := range req.Messages {
+		upstreamReq.Messages = append(upstreamReq.Messages, chatMessage{
+			Role:    string(msg.Role),
+			Content: msg.Content,
+		})
+	}
+
+	//3.序列化请求体
+	body, err := json.Marshal(upstreamReq)
+	if err != nil {
+		return result, fmt.Errorf("序列化上游请求失败: %w", err)
+	}
+
+	//4.创建 HTTP 请求
+	httpReq, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		p.baseURL+"/chat/completions",
+		bytes.NewReader(body),
+	)
+	if err != nil {
+		return result, fmt.Errorf("创建上游请求失败: %w", err)
+	}
+
+	//5.设置请求头
+	httpReq.Header.Set("Context-Type", "application/json")
+	httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
+
+	//6.发送请求
+	httpResp, err := p.client.Do(httpReq)
+	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return result, llm.NewProviderError(
+				llm.ErrorCodeTimeout,
+				"模型请求超时",
+				err,
+			)
+		}
+
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return result, llm.NewProviderError(
+				llm.ErrorCodeCanceled,
+				"模型请求已取消",
+				err,
+			)
+		}
+
+		return result, llm.NewProviderError(
+			llm.ErrorCodeUnavailable,
+			"无法连接模型服务",
+			err,
+		)
+	}
+	defer httpResp.Body.Close()
+
+	//7.处理上游非 2xx 响应
+	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
+		return result, classifyHTTPError(httpResp.StatusCode)
+	}
+
+	// 8. 解析上游响应
+	var upstreamResp chatCompletionResponse
+	if err := json.NewDecoder(httpResp.Body).Decode(&upstreamResp); err != nil {
+		return result, llm.NewProviderError(
+			llm.ErrorCodeUpstreamError,
+			"无法解析模型服务响应",
+			err,
+		)
+	}
+
+	// 9. 检查是否存在有效的模型回答
+	if len(upstreamResp.Choices) == 0 {
+		return result, llm.NewProviderError(
+			llm.ErrorCodeUpstreamError,
+			"模型服务未返回有效回答",
+			nil,
+		)
+	}
+
+	// 10. 转换成项目内部响应格式
+	result = llm.ChatResponse{
+		Provider: p.Name(),
+		Model:    upstreamResp.Model,
+		Content:  upstreamResp.Choices[0].Message.Content,
+	}
+
+	if upstreamResp.Usage != nil {
+		result.Usage = llm.Usage{
+			InputTokens:  upstreamResp.Usage.PromptTokens,
+			OutputTokens: upstreamResp.Usage.CompletionTokens,
+			TotalTokens:  upstreamResp.Usage.TotalTokens,
+		}
+	}
+
+	return result, nil
+}
+
+// ChatStream
+func (p *Provider) ChatStream(
+	ctx context.Context,
+	req llm.ChatRequest,
+) (<-chan llm.StreamEvent, error) {
+	return nil, errors.New("ChatStream 尚未实现")
+}
+
+// classifyHTTPError 根据上游 HTTP 状态码转换错误类型
+func classifyHTTPError(statusCode int) *llm.ProviderError {
+	switch statusCode {
+	case http.StatusBadRequest:
+		return llm.NewProviderError(
+			llm.ErrorCodeInvalidRequest,
+			"模型服务拒绝了请求",
+			nil,
+		)
+
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return llm.NewProviderError(
+			llm.ErrorCodeAuthentication,
+			"模型服务认证失败",
+			nil,
+		)
+
+	case http.StatusTooManyRequests:
+		return llm.NewProviderError(
+			llm.ErrorCodeRateLimited,
+			"模型服务请求频率超限",
+			nil,
+		)
+
+	case http.StatusBadGateway,
+		http.StatusServiceUnavailable,
+		http.StatusGatewayTimeout:
+		return llm.NewProviderError(
+			llm.ErrorCodeUnavailable,
+			"模型服务暂时不可用",
+			nil,
+		)
+
+	default:
+		if statusCode >= 500 {
+			return llm.NewProviderError(
+				llm.ErrorCodeUpstreamError,
+				"模型服务发生错误",
+				nil,
+			)
+		}
+
+		return llm.NewProviderError(
+			llm.ErrorCodeUpstreamError,
+			"模型服务返回异常状态码",
+			nil,
+		)
+	}
+}

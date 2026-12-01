@@ -1,0 +1,52 @@
+package llm
+
+// ErrorCode 表示 Provider 错误的统一分类
+type ErrorCode string
+
+const (
+	ErrorCodeInvalidRequest ErrorCode = "invalid_request" //请求参数无效
+	ErrorCodeAuthentication ErrorCode = "authentication"  //鉴权失败
+	ErrorCodeRateLimited    ErrorCode = "rate_limited"    //上游限流
+	ErrorCodeTimeout        ErrorCode = "timeout"         //请求超时
+	ErrorCodeUnavailable    ErrorCode = "unavailable"     //模型服务不可用
+	ErrorCodeUpstreamError  ErrorCode = "upstream_error"  //上游服务或响应错误
+	ErrorCodeCanceled       ErrorCode = "canceled"        //服务被取消
+)
+
+// ProviderError 表示模型 Provider 调用过程中发生的错误
+type ProviderError struct {
+	Code    ErrorCode //错误分类
+	Message string    //给程序提供的错误描述
+	Err     error     //原始底层错误
+}
+
+// Error 实现 error 接口，返回适合内部使用的错误描述
+func (e *ProviderError) Error() string {
+	if e == nil {
+		return ""
+	}
+
+	if e.Message != "" {
+		return e.Message
+	}
+
+	return string(e.Code)
+}
+
+// Unwrap 返回底层错误，支持 errors.Is 和 errors.As
+func (e *ProviderError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+
+	return e.Err
+}
+
+// NewProviderError 创建一个统一的 Provider 错误
+func NewProviderError(code ErrorCode, message string, err error) *ProviderError {
+	return &ProviderError{
+		Code:    code,
+		Message: message,
+		Err:     err,
+	}
+}

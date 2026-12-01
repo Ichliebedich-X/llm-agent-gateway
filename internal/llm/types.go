@@ -27,6 +27,7 @@ type ChatRequest struct {
 type Usage struct {
 	InputTokens  int
 	OutputTokens int
+	TotalTokens  int
 }
 
 // ChatResponse 表示模型调用的统一响应
