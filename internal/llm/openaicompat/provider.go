@@ -223,11 +223,3 @@ func classifyHTTPError(statusCode int, cause error) *llm.ProviderError {
 		)
 	}
 }
-
-// ChatStream
-func (p *Provider) ChatStream(
-	ctx context.Context,
-	req llm.ChatRequest,
-) (<-chan llm.StreamEvent, error) {
-	return nil, errors.New("ChatStream 尚未实现")
-}
