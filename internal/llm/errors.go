@@ -1,5 +1,7 @@
 package llm
 
+import "errors"
+
 // ErrorCode 表示 Provider 错误的统一分类
 type ErrorCode string
 
@@ -49,4 +51,16 @@ func NewProviderError(code ErrorCode, message string, err error) *ProviderError 
 		Message: message,
 		Err:     err,
 	}
+}
+
+// ErrorCodeOf 读取错误中的统一 Provider 错误码
+// 返回值中的 bool 表示该错误是否属于 ProviderError
+func ErrorCodeOf(err error) (ErrorCode, bool) {
+	var providerErr *ProviderError
+
+	//使用 errors.As，即使 Provider 错误被其他错误包装过，仍然可以提取出原来的错误类别
+	if !errors.As(err, &providerErr) || providerErr == nil {
+		return "", false
+	}
+	return providerErr.Code, true
 }

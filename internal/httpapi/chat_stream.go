@@ -3,9 +3,7 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -43,28 +41,12 @@ func handleChatStream(
 	events, err := gw.ChatStream(r.Context(), req)
 	if err != nil {
 		log.Printf("聊天流初始化失败: %v", err)
-
-		if errors.Is(err, context.DeadlineExceeded) {
-			writeError(
-				w,
-				http.StatusGatewayTimeout,
-				"provider_timeout",
-				"provider request timed out",
-			)
-			return
-		}
-
-		writeError(
-			w,
-			http.StatusServiceUnavailable,
-			"provider_unavailable",
-			"provider is temporarily unavailable",
-		)
+		writeProviderError(w, r, err)
 		return
 	}
 
-	// 设置 SSE 响应头
-	// 必须在第一次写入 Body 之前完成
+	// 流启动前尚未写入 HTTP 响应，因此可以正常返回 JSON 格式的错误及对应 429、502、503、504 等 HTTP 状态码
+	// 流启动后 HTTP 响应头已经发送，无法再修改状态码，只能通过 SSE error 事件告诉客户端发生了什么错误
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -87,9 +69,14 @@ func handleChatStream(
 			if event.Err != nil {
 				log.Printf("聊天流生成失败: %v", event.Err)
 
+				info := classifyRequestProviderError(r, event.Err)
+				if info.Canceled {
+					return
+				}
+
 				errData := map[string]string{
-					"code":    "stream_error",
-					"message": "stream generation failed",
+					"code":    info.Code,
+					"message": info.Message,
 				}
 
 				if err := writeSSEEvent(w, controller, "error", errData); err != nil {

@@ -69,6 +69,99 @@ type StreamChatGateway interface {
 	) (<-chan llm.StreamEvent, error)
 }
 
+// providerErrorInfo 表示 HTTP层对 Provider 错误的处理结果
+type providerErrorInfo struct {
+	StatusCode int
+	Code       string
+	Message    string
+	Canceled   bool
+}
+
+// classifyProviderError 将 Provider 错误分类为 HTTP 状态码和对外业务的错误码
+func classifyProviderError(err error) providerErrorInfo {
+	//优先识别取消：客户端断开或者请求被主动取消时不再写响应
+	if errors.Is(err, context.Canceled) {
+		return providerErrorInfo{Canceled: true}
+	}
+
+	code, ok := llm.ErrorCodeOf(err)
+	if !ok {
+		//兼容尚未包装成 ProviderError 的上下文超时错误
+		if errors.Is(err, context.DeadlineExceeded) {
+			code = llm.ErrorCodeTimeout
+		} else {
+			//未识别的上游错误统一归入 upstream_error 上游服务异常
+			code = llm.ErrorCodeUpstreamError
+		}
+	}
+
+	switch code {
+	case llm.ErrorCodeInvalidRequest:
+		return providerErrorInfo{
+			StatusCode: http.StatusBadRequest,
+			Code:       "invalid_request",
+			Message:    "Provider 拒绝了当前请求",
+		}
+	case llm.ErrorCodeAuthentication:
+		return providerErrorInfo{
+			StatusCode: http.StatusServiceUnavailable,
+			Code:       "Provider 认证失败",
+		}
+	case llm.ErrorCodeRateLimited:
+		return providerErrorInfo{
+			StatusCode: http.StatusTooManyRequests,
+			Code:       "provider_rate_limited",
+			Message:    "Provider 请求频率超出限制",
+		}
+	case llm.ErrorCodeTimeout:
+		return providerErrorInfo{
+			StatusCode: http.StatusGatewayTimeout,
+			Code:       "provider_timeout",
+			Message:    "Provider 请求超时",
+		}
+	case llm.ErrorCodeUnavailable:
+		return providerErrorInfo{
+			StatusCode: http.StatusServiceUnavailable,
+			Code:       "provider_unavailable",
+			Message:    "Provider 暂时不可用",
+		}
+	case llm.ErrorCodeCanceled:
+		return providerErrorInfo{Canceled: true}
+	case llm.ErrorCodeUpstreamError:
+		return providerErrorInfo{
+			StatusCode: http.StatusBadGateway,
+			Code:       "provider_error",
+			Message:    "Provider 返回异常",
+		}
+	default:
+		return providerErrorInfo{
+			StatusCode: http.StatusBadGateway,
+			Code:       "provider_error",
+			Message:    "Provider 返回异常",
+		}
+	}
+}
+
+// classifyRequestProviderError 同时检查 HTTP 请求自身是否已经被取消
+func classifyRequestProviderError(r *http.Request, err error) providerErrorInfo {
+	if errors.Is(r.Context().Err(), context.Canceled) {
+		return providerErrorInfo{Canceled: true}
+	}
+	return classifyProviderError(err)
+}
+
+// writeProviderError 将 Provider 错误转换为统一 JSON 错误响应
+// 返回 false 表示请求已取消，不应该再写入响应
+func writeProviderError(w http.ResponseWriter, r *http.Request, err error) bool {
+	info := classifyRequestProviderError(r, err)
+	if info.Canceled {
+		return false
+	}
+
+	writeError(w, info.StatusCode, info.Code, info.Message)
+	return true
+}
+
 // NewChatHandler 创建聊天接口 Handler
 func NewChatHandler(gw ChatGateway) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -191,19 +284,11 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 			return
 		}
 
-		//2.普通调用
+		//2.普通调用：统一交给分类函数判断超时、鉴权失败等情况
 		resp, err := gw.Chat(r.Context(), req)
 		if err != nil {
 			log.Printf("聊天网关调用失败: %v", err)
-
-			if errors.Is(err, context.DeadlineExceeded) {
-				writeError(w, http.StatusGatewayTimeout,
-					"provider_timeout", "provider request timed out")
-				return
-			}
-
-			writeError(w, http.StatusServiceUnavailable,
-				"provider_unavailable", "provider is temporarily unavailable")
+			writeProviderError(w, r, err)
 			return
 		}
 
