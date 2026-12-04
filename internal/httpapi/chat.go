@@ -104,7 +104,7 @@ func classifyProviderError(err error) providerErrorInfo {
 		return providerErrorInfo{
 			StatusCode: http.StatusBadRequest,
 			Code:       "invalid_request",
-			Message:    "Provider 拒绝了当前请求",
+			Message:    "模型服务拒绝了当前请求",
 		}
 	case llm.ErrorCodeAuthentication:
 		return providerErrorInfo{
@@ -115,19 +115,19 @@ func classifyProviderError(err error) providerErrorInfo {
 		return providerErrorInfo{
 			StatusCode: http.StatusTooManyRequests,
 			Code:       "provider_rate_limited",
-			Message:    "Provider 请求频率超出限制",
+			Message:    "模型服务请求频率超出限制",
 		}
 	case llm.ErrorCodeTimeout:
 		return providerErrorInfo{
 			StatusCode: http.StatusGatewayTimeout,
 			Code:       "provider_timeout",
-			Message:    "Provider 请求超时",
+			Message:    "模型服务请求超时",
 		}
 	case llm.ErrorCodeUnavailable:
 		return providerErrorInfo{
 			StatusCode: http.StatusServiceUnavailable,
 			Code:       "provider_unavailable",
-			Message:    "Provider 暂时不可用",
+			Message:    "模型服务暂时不可用",
 		}
 	case llm.ErrorCodeCanceled:
 		return providerErrorInfo{Canceled: true}
@@ -135,14 +135,14 @@ func classifyProviderError(err error) providerErrorInfo {
 		return providerErrorInfo{
 			StatusCode: http.StatusBadGateway,
 			Code:       "provider_error",
-			Message:    "Provider 返回异常",
+			Message:    "模型服务返回异常",
 		}
 	default:
 		// 能识别为 ProviderError 但没有对应业务码时，按未知 Provider 错误处理
 		return providerErrorInfo{
 			StatusCode: http.StatusBadGateway,
 			Code:       "provider_error",
-			Message:    "Provider 返回异常",
+			Message:    "模型服务返回异常",
 		}
 	}
 }
@@ -173,7 +173,7 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
 			writeError(w, http.StatusMethodNotAllowed,
-				"method_not_allowed", "only POST is allowed")
+				"method_not_allowed", "仅允许 POST 请求")
 			return
 		}
 
@@ -194,7 +194,7 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 					w,
 					http.StatusRequestEntityTooLarge,
 					"request_too_large",
-					"request body too large",
+					"请求体过大",
 				)
 				return
 			}
@@ -203,7 +203,7 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 				w,
 				http.StatusBadRequest,
 				"invalid_json",
-				"invalid JSON request body",
+				"请求体不是合法 JSON",
 			)
 			return
 		}
@@ -212,28 +212,28 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 		var extra any
 		if err := decoder.Decode(&extra); err != io.EOF {
 			writeError(w, http.StatusBadRequest,
-				"invalid_json", "request body must contain only one JSON object")
+				"invalid_json", "请求体只能包含一个 JSON 对象")
 			return
 		}
 
 		// 校验模型名称
 		if strings.TrimSpace(input.Model) == "" {
 			writeError(w, http.StatusBadRequest,
-				"invalid_request", "model must not be empty")
+				"invalid_request", "模型名称不能为空")
 			return
 		}
 
 		// 校验消息数组
 		if len(input.Messages) == 0 {
 			writeError(w, http.StatusBadRequest,
-				"invalid_request", "messages must not be empty")
+				"invalid_request", "消息列表不能为空")
 			return
 		}
 
 		// 校验 max_tokens
 		if input.MaxTokens <= 0 || input.MaxTokens > maxTokensLimit {
 			writeError(w, http.StatusBadRequest,
-				"invalid_request", "max_tokens must be between 1 and 4096")
+				"invalid_request", "max_tokens 必须在 1 到 4096 之间")
 			return
 		}
 
@@ -248,13 +248,13 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 				llm.RoleAssistant, llm.RoleTool:
 			default:
 				writeError(w, http.StatusBadRequest,
-					"invalid_request", "message role is invalid")
+					"invalid_request", "消息角色不合法")
 				return
 			}
 
 			if strings.TrimSpace(msg.Content) == "" {
 				writeError(w, http.StatusBadRequest,
-					"invalid_request", "message content must not be empty")
+					"invalid_request", "消息内容不能为空")
 				return
 			}
 
@@ -280,7 +280,7 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 					w,
 					http.StatusNotImplemented,
 					"stream_not_supported",
-					"streaming is not supported",
+					"当前服务不支持流式响应",
 				)
 				return
 			}

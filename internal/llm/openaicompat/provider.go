@@ -173,13 +173,13 @@ func readUpstreamError(resp *http.Response) *llm.ProviderError {
 
 	// 只保留状态码和读取情况，不保留可能包含敏感信息的原始响应内容
 	internalErr := fmt.Errorf(
-		"upstream returned HTTP %d; error body bytes read: %d",
+		"上游返回 HTTP %d；已读取错误响应体 %d 字节",
 		resp.StatusCode,
 		len(body),
 	)
 
 	if readErr != nil {
-		internalErr = fmt.Errorf("%w; reading error body failed: %v", internalErr, readErr)
+		internalErr = fmt.Errorf("%w；读取错误响应体失败: %v", internalErr, readErr)
 	}
 
 	return classifyHTTPError(resp.StatusCode, internalErr)

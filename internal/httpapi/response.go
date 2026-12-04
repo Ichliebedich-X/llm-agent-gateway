@@ -13,7 +13,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 		log.Printf("序列化 JSON 响应失败: %v", err)
 
 		status = http.StatusInternalServerError
-		data = []byte(`{"error":{"code":"internal_error","message":"internal server error"}}`)
+		data = []byte(`{"error":{"code":"internal_error","message":"内部服务错误"}}`)
 	}
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
