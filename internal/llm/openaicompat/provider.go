@@ -66,7 +66,12 @@ func (p *Provider) Chat(
 	//3.序列化请求体
 	body, err := json.Marshal(upstreamReq)
 	if err != nil {
-		return result, fmt.Errorf("序列化上游请求失败: %w", err)
+		// Provider 适配层内部失败属于上游调用错误，不能交给 Handler 误判为内部 500
+		return result, llm.NewProviderError(
+			llm.ErrorCodeUpstreamError,
+			"序列化上游请求失败",
+			err,
+		)
 	}
 
 	//4.创建 HTTP 请求
@@ -77,7 +82,12 @@ func (p *Provider) Chat(
 		bytes.NewReader(body),
 	)
 	if err != nil {
-		return result, fmt.Errorf("创建上游请求失败: %w", err)
+		// 创建上游 HTTP 请求失败同样属于 Provider 适配错误
+		return result, llm.NewProviderError(
+			llm.ErrorCodeUpstreamError,
+			"创建上游请求失败",
+			err,
+		)
 	}
 
 	//5.设置请求头

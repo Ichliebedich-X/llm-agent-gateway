@@ -84,14 +84,18 @@ func classifyProviderError(err error) providerErrorInfo {
 		return providerErrorInfo{Canceled: true}
 	}
 
-	code, ok := llm.ErrorCodeOf(err)
-	if !ok {
-		//兼容尚未包装成 ProviderError 的上下文超时错误
+	code, isProviderError := llm.ErrorCodeOf(err)
+	if !isProviderError {
+		// 兼容尚未包装成 ProviderError 的上下文超时错误
 		if errors.Is(err, context.DeadlineExceeded) {
 			code = llm.ErrorCodeTimeout
 		} else {
-			//未识别的上游错误统一归入 upstream_error 上游服务异常
-			code = llm.ErrorCodeUpstreamError
+			// 普通 error 不等于 Provider 故障，按内部错误处理
+			return providerErrorInfo{
+				StatusCode: http.StatusInternalServerError,
+				Code:       "internal_error",
+				Message:    "内部服务错误",
+			}
 		}
 	}
 
@@ -134,6 +138,7 @@ func classifyProviderError(err error) providerErrorInfo {
 			Message:    "Provider 返回异常",
 		}
 	default:
+		// 能识别为 ProviderError 但没有对应业务码时，按未知 Provider 错误处理
 		return providerErrorInfo{
 			StatusCode: http.StatusBadGateway,
 			Code:       "provider_error",

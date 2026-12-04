@@ -65,7 +65,7 @@ func handleChatStream(
 				return
 			}
 
-			// 处理流式生成期间发生的错误
+			// 处理流式生成期间发生的普通错误
 			if event.Err != nil {
 				log.Printf("聊天流生成失败: %v", event.Err)
 
@@ -74,9 +74,13 @@ func handleChatStream(
 					return
 				}
 
+				code := info.Code
+				message := info.Message
+
+				// SSE 已经开始后不能再修改 HTTP 状态码，只通过业务错误码传递失败原因
 				errData := map[string]string{
-					"code":    info.Code,
-					"message": info.Message,
+					"code":    code,
+					"message": message,
 				}
 
 				if err := writeSSEEvent(w, controller, "error", errData); err != nil {
@@ -90,6 +94,8 @@ func handleChatStream(
 				if err := writeSSERawEvent(w, controller, "done", "[DONE]"); err != nil {
 					return
 				}
+				// Done 表示流已经结束，不能继续等待 Provider 关闭 channel
+				return
 			}
 
 			// 普通文本增量事件

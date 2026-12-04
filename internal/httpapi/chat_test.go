@@ -204,9 +204,9 @@ func TestChatHandlerRequestTooLarge(t *testing.T) {
 }
 
 // 测试 Gateway 返回普通错误
-func TestChatHandlerGatewayError(t *testing.T) {
+func TestChatHandlerInternalError(t *testing.T) {
 	gw := &testChatGateway{
-		err: errors.New("provider connection failed"),
+		err: errors.New("unexpected internal failure"),
 	}
 	handler := NewChatHandler(gw)
 
@@ -219,8 +219,8 @@ func TestChatHandlerGatewayError(t *testing.T) {
 
 	handler.ServeHTTP(recorder, request)
 
-	if recorder.Code != http.StatusServiceUnavailable {
-		t.Fatalf("expected status 503, got %d", recorder.Code)
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("expected status 500, got %d", recorder.Code)
 	}
 
 	if !gw.called {
@@ -228,8 +228,92 @@ func TestChatHandlerGatewayError(t *testing.T) {
 	}
 
 	// 不应该把内部错误原文暴露给客户端
-	if strings.Contains(recorder.Body.String(), "provider connection failed") {
+	if strings.Contains(recorder.Body.String(), "unexpected internal failure") {
 		t.Fatal("internal error should not be exposed to client")
+	}
+
+	if !strings.Contains(recorder.Body.String(), "internal_error") {
+		t.Fatal("expected internal_error code")
+	}
+}
+
+// 测试可识别 Provider 错误的 HTTP 映射，避免未知 Provider 错误被误判为内部错误
+func TestChatHandlerProviderErrorMapping(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   string
+	}{
+		{
+			name: "provider unavailable",
+			err: llm.NewProviderError(
+				llm.ErrorCodeUnavailable,
+				"模型服务暂时不可用",
+				nil,
+			),
+			wantStatus: http.StatusServiceUnavailable,
+			wantCode:   "provider_unavailable",
+		},
+		{
+			name: "unknown provider error",
+			err: llm.NewProviderError(
+				llm.ErrorCode("future_provider_error"),
+				"未知 Provider 错误",
+				nil,
+			),
+			wantStatus: http.StatusBadGateway,
+			wantCode:   "provider_error",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := NewChatHandler(&testChatGateway{err: tt.err})
+			recorder := httptest.NewRecorder()
+			request := httptest.NewRequest(
+				http.MethodPost,
+				"/v1/chat/completions",
+				strings.NewReader(validChatRequest()),
+			)
+
+			handler.ServeHTTP(recorder, request)
+
+			if recorder.Code != tt.wantStatus {
+				t.Fatalf(
+					"expected status %d, got %d",
+					tt.wantStatus,
+					recorder.Code,
+				)
+			}
+			if !strings.Contains(recorder.Body.String(), tt.wantCode) {
+				t.Fatalf(
+					"expected code %s, got %s",
+					tt.wantCode,
+					recorder.Body.String(),
+				)
+			}
+		})
+	}
+}
+
+// 请求取消后连接已不可用，不应再写入 HTTP 错误响应
+func TestChatHandlerCanceledRequestDoesNotWrite(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	handler := NewChatHandler(&testChatGateway{err: context.Canceled})
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/v1/chat/completions",
+		strings.NewReader(validChatRequest()),
+	).WithContext(ctx)
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Body.Len() != 0 {
+		t.Fatalf("expected empty response after cancellation, got %s", recorder.Body.String())
 	}
 }
 

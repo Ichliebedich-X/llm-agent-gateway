@@ -97,9 +97,9 @@ func TestHandleChatStreamSuccess(t *testing.T) {
 	}
 }
 
-func TestHandleChatStreamInitializationError(t *testing.T) {
+func TestHandleChatStreamInitializationInternalError(t *testing.T) {
 	gw := &fakeStreamGateway{
-		err: errors.New("provider unavailable"),
+		err: errors.New("unexpected stream initialization failure"),
 	}
 
 	req := httptest.NewRequest(
@@ -116,18 +116,18 @@ func TestHandleChatStreamInitializationError(t *testing.T) {
 		llm.ChatRequest{},
 	)
 
-	if recorder.Code != http.StatusServiceUnavailable {
+	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf(
-			"expected status 503, got %d",
+			"expected status 500, got %d",
 			recorder.Code,
 		)
 	}
 
 	if !strings.Contains(
 		recorder.Body.String(),
-		"provider_unavailable",
+		"internal_error",
 	) {
-		t.Fatal("expected provider_unavailable error")
+		t.Fatal("expected internal_error code")
 	}
 }
 
@@ -197,8 +197,8 @@ func TestHandleChatStreamEventError(t *testing.T) {
 		t.Fatal("expected SSE error event")
 	}
 
-	if !strings.Contains(body, "stream_error") {
-		t.Fatal("expected stream_error code")
+	if !strings.Contains(body, "internal_error") {
+		t.Fatal("expected internal_error code")
 	}
 }
 

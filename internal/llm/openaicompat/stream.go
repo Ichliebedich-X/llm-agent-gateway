@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -38,7 +37,12 @@ func (p *Provider) ChatStream(
 	body, err := json.Marshal(upstreamReq)
 	if err != nil {
 		cancel()
-		return nil, fmt.Errorf("序列化上游流式请求失败：%w", err)
+		// 流式请求在启动前失败时，仍应由 Provider 层给出明确的上游错误分类
+		return nil, llm.NewProviderError(
+			llm.ErrorCodeUpstreamError,
+			"序列化上游流式请求失败",
+			err,
+		)
 	}
 
 	// 创建带有超时控制的 HTTP 请求
@@ -50,7 +54,12 @@ func (p *Provider) ChatStream(
 	)
 	if err != nil {
 		cancel()
-		return nil, fmt.Errorf("创建上游流式请求失败：%w", err)
+		// 创建流式上游请求失败不能作为未分类 error 返回给 Handler
+		return nil, llm.NewProviderError(
+			llm.ErrorCodeUpstreamError,
+			"创建上游流式请求失败",
+			err,
+		)
 	}
 
 	httpReq.Header.Set("Content-Type", "application/json")
