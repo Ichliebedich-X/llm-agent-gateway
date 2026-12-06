@@ -69,17 +69,24 @@ func (p *Provider) ChatStream(
 	// 发起 HTTP 请求
 	httpResp, err := p.client.Do(httpReq)
 	if err != nil {
+		// 先获取原始 Context 状态，再执行 cancel
+		ctxErr := streamCtx.Err()
+
 		cancel()
 
-		if errors.Is(streamCtx.Err(), context.DeadlineExceeded) {
-			return nil, llm.NewProviderError(
+		if errors.Is(ctxErr, context.DeadlineExceeded) {
+			//Provider：timeout
+			//Retryable：true（Gateway 仍有剩余请求预算时才考虑重试）
+			return nil, llm.NewRetryableProviderError(
 				llm.ErrorCodeTimeout,
 				"模型流式请求超时",
 				err,
 			)
 		}
 
-		if errors.Is(streamCtx.Err(), context.Canceled) {
+		if errors.Is(ctxErr, context.Canceled) {
+			//Provider：canceled
+			//Retryable：false不重试
 			return nil, llm.NewProviderError(
 				llm.ErrorCodeCanceled,
 				"模型流式请求已取消",
@@ -87,7 +94,9 @@ func (p *Provider) ChatStream(
 			)
 		}
 
-		return nil, llm.NewProviderError(
+		//Provider：unavailable
+		//Retryable：true
+		return nil, llm.NewRetryableProviderError(
 			llm.ErrorCodeUnavailable,
 			"无法连接模型服务",
 			err,

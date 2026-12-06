@@ -98,7 +98,7 @@ func (p *Provider) Chat(
 	httpResp, err := p.client.Do(httpReq)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return result, llm.NewProviderError(
+			return result, llm.NewRetryableProviderError(
 				llm.ErrorCodeTimeout,
 				"模型请求超时",
 				err,
@@ -113,7 +113,7 @@ func (p *Provider) Chat(
 			)
 		}
 
-		return result, llm.NewProviderError(
+		return result, llm.NewRetryableProviderError(
 			llm.ErrorCodeUnavailable,
 			"无法连接模型服务",
 			err,
@@ -186,9 +186,13 @@ func readUpstreamError(resp *http.Response) *llm.ProviderError {
 }
 
 // classifyHTTPError 根据上游 HTTP 状态码转换成统一错误类型
+// 重试：429、500、502、503、504；其他不重试
 func classifyHTTPError(statusCode int, cause error) *llm.ProviderError {
 	switch statusCode {
 	case http.StatusBadRequest:
+		//HTTP：400
+		//Provider：invalid_request
+		//Retryable：false不重试
 		return llm.NewProviderError(
 			llm.ErrorCodeInvalidRequest,
 			"模型服务拒绝了请求",
@@ -196,6 +200,9 @@ func classifyHTTPError(statusCode int, cause error) *llm.ProviderError {
 		)
 
 	case http.StatusUnauthorized, http.StatusForbidden:
+		//HTTP：401、403
+		//Provider：authentication
+		//Retryable：false不重试
 		return llm.NewProviderError(
 			llm.ErrorCodeAuthentication,
 			"模型服务认证失败",
@@ -203,31 +210,42 @@ func classifyHTTPError(statusCode int, cause error) *llm.ProviderError {
 		)
 
 	case http.StatusTooManyRequests:
-		return llm.NewProviderError(
+		//HTTP：429
+		//Provider：rate_limited
+		//Retryable：true重试
+		return llm.NewRetryableProviderError(
 			llm.ErrorCodeRateLimited,
 			"模型服务请求频率超限",
+			cause,
+		)
+
+	case http.StatusInternalServerError:
+		//HTTP：500
+		//Provider：upstream_error
+		//Retryable：true重试
+		return llm.NewRetryableProviderError(
+			llm.ErrorCodeUpstreamError,
+			"模型服务发生内部错误",
 			cause,
 		)
 
 	case http.StatusBadGateway,
 		http.StatusServiceUnavailable,
 		http.StatusGatewayTimeout:
-		return llm.NewProviderError(
+		//HTTP：502、503、504
+		//Provider：unavailable
+		//Retryable：true重试
+		return llm.NewRetryableProviderError(
 			llm.ErrorCodeUnavailable,
 			"模型服务暂时不可用",
 			cause,
 		)
 
 	default:
-		if statusCode >= 500 {
-			return llm.NewProviderError(
-				llm.ErrorCodeUpstreamError,
-				"模型服务发生错误",
-				cause,
-			)
-		}
-
 		return llm.NewProviderError(
+			//HTTP：其他 5xx、其他非 2xx
+			//Provider：upstream_error
+			//Retryable：false不重试
 			llm.ErrorCodeUpstreamError,
 			"模型服务返回异常状态码",
 			cause,
