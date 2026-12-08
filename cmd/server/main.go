@@ -51,7 +51,17 @@ func run() error {
 	}
 
 	// 5. 创建 Gateway，并注入 Provider
-	gw := gateway.New(provider)
+	retryPolicy := gateway.RetryPolicy{
+		MaxAttempts: cfg.RetryMaxAttempts,
+		BaseDelay:   cfg.RetryBaseDelay,
+		MaxDelay:    cfg.RetryMaxDelay,
+	}
+
+	gw := gateway.New(
+		provider,
+		cfg.ModelTimeout,
+		retryPolicy,
+	)
 
 	// 6. 创建 Router，并注入 Gateway
 	router := httpapi.NewRouter(gw)
