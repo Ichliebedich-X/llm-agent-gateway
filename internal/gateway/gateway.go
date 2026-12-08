@@ -36,12 +36,12 @@ func New(
 	}
 }
 
-// Chat 调用 Provider，完成一次模型对话
+// Chat 调用 Provider，完成一次普通模型对话
 func (g *Gateway) Chat(
 	ctx context.Context,
 	req llm.ChatRequest,
 ) (llm.ChatResponse, error) {
-	//整条模型调用链只创建一个总超时上下文
+	//整条普通调用链只创建一个总超时上下文
 	modelCtx, cancel := context.WithTimeout(ctx, g.modelTimeout)
 	defer cancel()
 
@@ -86,10 +86,159 @@ func (g *Gateway) Chat(
 	return llm.ChatResponse{}, lastErr
 }
 
-// ChatStream 将流调用转发给 Provider
+// ChatStream 调用 Provider，完成一次流式模型对话
+/*
+在流式响应正式启动之前，允许进行有限重试
+一旦 Provider 成功返回 channel，Gateway 就不再重试
+后续流式事件由转发协程持续传递给 Handler
+*/
 func (g *Gateway) ChatStream(
 	ctx context.Context,
 	req llm.ChatRequest,
 ) (<-chan llm.StreamEvent, error) {
-	return g.provider.ChatStream(ctx, req)
+	//整条流式调用链只创建一个总超时上下文
+	modelCtx, cancel := context.WithTimeout(ctx, g.modelTimeout)
+
+	var lastErr error
+
+	for attempt := 1; attempt <= g.retryPolicy.MaxAttempts; attempt++ {
+		if err := modelCtx.Err(); err != nil {
+			cancel()
+			return nil, err
+		}
+
+		events, err := g.provider.ChatStream(modelCtx, req)
+
+		// Provider 已经成功启动流式响应
+		if err == nil {
+			// 防止 Provider 违反接口约定，返回 nil channel
+			if events == nil {
+				cancel()
+				return nil, errors.New("模型服务返回了空的流式数据channel")
+			}
+
+			// 不能在这里 cancel
+			// 总 Context 必须一直存活到流式响应结束
+			return forwardStream(ctx, modelCtx, cancel, events), nil
+		}
+
+		lastErr = err
+
+		// 只有明确允许重试的 ProviderError 才能重试
+		var providerErr *llm.ProviderError
+		if !errors.As(err, &providerErr) ||
+			providerErr == nil ||
+			!providerErr.Retryable {
+			cancel()
+			return nil, lastErr
+		}
+
+		// 已经达到最大尝试次数
+		if attempt == g.retryPolicy.MaxAttempts {
+			cancel()
+			return nil, lastErr
+		}
+
+		// 总超时已经耗尽，不再发起下一次请求
+		if err := modelCtx.Err(); err != nil {
+			cancel()
+			return nil, err
+		}
+
+		delay := g.retryPolicy.delayWithJitter(attempt)
+
+		if err := waitForRetry(modelCtx, delay); err != nil {
+			cancel()
+			return nil, err
+		}
+	}
+
+	cancel()
+	return nil, lastErr
+}
+
+// forwardStream 将 Provider 的事件转发给 Gateway 的调用方
+/*
+负责管理流式请求的 Context 生命周期：
+1. Provider channel 正常关闭后结束转发
+2. 客户端取消请求后停止转发
+3. Gateway 总超时耗尽时，发送一个超时事件
+4. 转发结束后取消总 Context
+*/
+func forwardStream(
+	parentCtx context.Context,
+	modelCtx context.Context,
+	cancel context.CancelFunc,
+	source <-chan llm.StreamEvent,
+) <-chan llm.StreamEvent {
+	output := make(chan llm.StreamEvent, 1)
+
+	go func() {
+		defer close(output)
+		defer cancel()
+
+		// 流已经启动，不能再重试
+		// 总超时耗尽时，通过 StreamEvent.Err 通知 Handler
+		sendTimeoutEvent := func() {
+			if !errors.Is(modelCtx.Err(), context.DeadlineExceeded) {
+				return
+			}
+
+			// 如果是客户端主动取消，不需要再发送超时事件
+			if parentCtx.Err() != nil {
+				return
+			}
+
+			event := llm.StreamEvent{
+				Err: llm.NewProviderError(
+					llm.ErrorCodeTimeout,
+					"模型流式请求总超时",
+					modelCtx.Err(),
+				),
+			}
+
+			select {
+			case output <- event:
+			case <-parentCtx.Done():
+			}
+		}
+
+		for {
+			// 优先检查 Context 状态
+			if modelCtx.Err() != nil {
+				sendTimeoutEvent()
+				return
+			}
+
+			select {
+			case <-parentCtx.Done():
+				// 客户端取消请求
+				return
+
+			case <-modelCtx.Done():
+				sendTimeoutEvent()
+				return
+
+			case event, ok := <-source:
+				if !ok {
+					// Provider 已经关闭 channel
+					// 如果恰好是总超时导致关闭，补发超时事件
+					sendTimeoutEvent()
+					return
+				}
+
+				// 将事件转发给 Handler
+				select {
+				case output <- event:
+				case <-parentCtx.Done():
+					return
+				case <-modelCtx.Done():
+					sendTimeoutEvent()
+					return
+				}
+			}
+		}
+	}()
+
+	return output
 }
