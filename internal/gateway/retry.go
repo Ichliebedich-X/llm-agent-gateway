@@ -1,6 +1,10 @@
 package gateway
 
-import "time"
+import (
+	"context"
+	"math/rand"
+	"time"
+)
 
 // RetryPolicy 定义 Gateway 的重试策略
 type RetryPolicy struct {
@@ -9,7 +13,7 @@ type RetryPolicy struct {
 	MaxDelay    time.Duration // 单次退避等待的最大时间
 }
 
-// delayForRetry 根据重试次数计算退避等待时间
+// delayForRetry 根据重试次数计算指数退避上限
 // retryNumber 从 1 开始：第一次 Provider调用失败后才会进入第一次重试等待
 // 1 表示第一次重试，2 表示第二次重试
 func (p RetryPolicy) delayForRetry(retryNumber int) time.Duration {
@@ -39,4 +43,39 @@ func (p RetryPolicy) delayForRetry(retryNumber int) time.Duration {
 	}
 
 	return delay
+}
+
+// delayWithJitter 在指数退避上限内生成随机等待时间
+// Full Jitter：实际等待时间范围为 [0, capDelay)
+func (p RetryPolicy) delayWithJitter(retryNumber int) time.Duration {
+	capDelay := p.delayForRetry(retryNumber)
+
+	if capDelay <= 0 {
+		return 0
+	}
+
+	return time.Duration(rand.Int63n(int64(capDelay)))
+}
+
+// waitForRetry 等待指定时间，同时监听请求上下文
+// 如果请求在等待期间被取消或超时，立即结束等待
+func waitForRetry(ctx context.Context, delay time.Duration) error {
+	// 避免上下文已经结束，却继续等待
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	if delay <= 0 {
+		return nil
+	}
+
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
