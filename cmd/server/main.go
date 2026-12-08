@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"llm-agent-gateway/internal/gateway"
 	"llm-agent-gateway/internal/httpapi"
-	"llm-agent-gateway/providerfactory"
+	"llm-agent-gateway/internal/providerfactory"
 	"log/slog"
 	"net/http"
 	"os"
