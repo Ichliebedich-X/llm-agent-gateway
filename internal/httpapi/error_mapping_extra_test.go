@@ -64,7 +64,7 @@ func assertHTTPErrorCode(
 
 	if recorder.Code != wantStatus {
 		t.Fatalf(
-			"expected status %d, got %d: %s",
+			"预期状态码 %d，实际为 %d: %s",
 			wantStatus,
 			recorder.Code,
 			recorder.Body.String(),
@@ -73,11 +73,11 @@ func assertHTTPErrorCode(
 
 	var response ErrorResponse
 	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
-		t.Fatalf("decode error response: %v", err)
+		t.Fatalf("解析错误响应失败: %v", err)
 	}
 	if response.Error.Code != wantCode {
 		t.Fatalf(
-			"expected code %s, got %s",
+			"预期错误码 %s，实际为 %s",
 			wantCode,
 			response.Error.Code,
 		)
@@ -277,18 +277,18 @@ func TestChatStreamStartedErrorUsesBusinessCode(t *testing.T) {
 			// 流已经开始，所以 HTTP 状态仍是 200
 			if recorder.Code != http.StatusOK {
 				t.Fatalf(
-					"expected status 200 after stream started, got %d",
+					"流开始后预期状态码 200，实际为 %d",
 					recorder.Code,
 				)
 			}
 
 			body := recorder.Body.String()
 			if !strings.Contains(body, "event: error") {
-				t.Fatalf("expected SSE error event, got %s", body)
+				t.Fatalf("预期收到 SSE 错误事件，实际响应为 %s", body)
 			}
 			if !strings.Contains(body, tt.wantCode) {
 				t.Fatalf(
-					"expected SSE business code %s, got %s",
+					"预期 SSE 业务错误码 %s，实际响应为 %s",
 					tt.wantCode,
 					body,
 				)
@@ -313,7 +313,7 @@ func TestCanceledRequestDoesNotWriteResponse(t *testing.T) {
 
 	if recorder.Body.Len() != 0 {
 		t.Fatalf(
-			"expected no response body after cancellation, got %q",
+			"请求取消后不应写响应体，实际为 %q",
 			recorder.Body.String(),
 		)
 	}

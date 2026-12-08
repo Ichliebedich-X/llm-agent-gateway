@@ -47,19 +47,19 @@ func TestHealthHandler(t *testing.T) {
 
 	// 5. 检查响应状态码
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d",
+		t.Fatalf("预期状态码 %d，实际为 %d",
 			http.StatusOK, recorder.Code)
 	}
 
 	// 6. 检查响应 Body 是否为合法 JSON
 	var response map[string]string
 	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
-		t.Fatalf("failed to decode response body: %v", err)
+		t.Fatalf("解析响应体失败: %v", err)
 	}
 
 	// 7. 检查 JSON 中的 status 是否为 ok
 	if response["status"] != "ok" {
-		t.Fatalf("expected status ok, got %q", response["status"])
+		t.Fatalf("预期状态为 ok，实际为 %q", response["status"])
 	}
 
 	// 8. 检查响应头 Content-Type
@@ -67,7 +67,7 @@ func TestHealthHandler(t *testing.T) {
 
 	if contentType != "application/json; charset=utf-8" {
 		t.Fatalf(
-			"expected Content-Type application/json; charset=utf-8, got %q",
+			"预期 Content-Type 为 application/json; charset=utf-8，实际为 %q",
 			contentType,
 		)
 	}
@@ -89,24 +89,24 @@ func TestReadyHandler(t *testing.T) {
 
 	// 5. 检查响应状态码
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d",
+		t.Fatalf("预期状态码 %d，实际为 %d",
 			http.StatusOK, recorder.Code)
 	}
 
 	// 6. 检查响应 Body
 	var response map[string]string
 	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
-		t.Fatalf("failed to decode response body: %v", err)
+		t.Fatalf("解析响应体失败: %v", err)
 	}
 
 	if response["status"] != "ok" {
-		t.Fatalf("expected status ok, got %q", response["status"])
+		t.Fatalf("预期状态为 ok，实际为 %q", response["status"])
 	}
 
 	contentType := recorder.Header().Get("Content-Type")
 	if contentType != "application/json; charset=utf-8" {
 		t.Fatalf(
-			"expected Content-Type application/json; charset=utf-8, got %q",
+			"预期 Content-Type 为 application/json; charset=utf-8，实际为 %q",
 			contentType,
 		)
 	}
@@ -128,7 +128,7 @@ func TestNotFound(t *testing.T) {
 
 	// 5. 检查状态码是否为 404
 	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("expected status %d, got %d",
+		t.Fatalf("预期状态码 %d，实际为 %d",
 			http.StatusNotFound, recorder.Code)
 	}
 }
@@ -147,7 +147,7 @@ func TestMethodNotAllowed(t *testing.T) {
 
 	// 4. 检查状态码
 	if recorder.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("expected status %d, got %d",
+		t.Fatalf("预期状态码 %d，实际为 %d",
 			http.StatusMethodNotAllowed, recorder.Code)
 	}
 }

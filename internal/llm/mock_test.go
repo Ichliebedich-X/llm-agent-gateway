@@ -28,20 +28,20 @@ func TestMockProviderChat(t *testing.T) {
 
 	//4.检查错误
 	if err != nil {
-		t.Fatalf("Chat returned error:%v", err)
+		t.Fatalf("Chat 返回错误: %v", err)
 	}
 
 	//5.检查响应
 	if resp.Provider != "mock" {
-		t.Errorf("excepted provider mock got %s", resp.Provider)
+		t.Errorf("预期 Provider 为 mock，实际为 %s", resp.Provider)
 	}
 
 	if resp.Model != "mock-model" {
-		t.Errorf("excepted model mock-model,got %s", resp.Model)
+		t.Errorf("预期模型为 mock-model，实际为 %s", resp.Model)
 	}
 
 	if !strings.Contains(resp.Content, "你好") {
-		t.Errorf("response dose not contain user message:%s", resp.Content)
+		t.Errorf("响应中不包含用户消息: %s", resp.Content)
 	}
 }
 
@@ -66,6 +66,6 @@ func TestMockProviderCanceledContext(t *testing.T) {
 	_, err := provider.Chat(ctx, req)
 
 	if err == nil {
-		t.Fatal("expected error when context is canceled")
+		t.Fatal("context 已取消时应返回错误")
 	}
 }

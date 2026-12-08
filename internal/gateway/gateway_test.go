@@ -104,25 +104,25 @@ func TestGatewayChat(t *testing.T) {
 
 	// 检查错误
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatalf("未预期的错误: %v", err)
 	}
 
 	// 检查是否调用了 Provider
 	if !fake.called {
-		t.Fatal("expected provider to be called")
+		t.Fatal("预期应调用 Provider")
 	}
 
 	// 检查响应
 	if fake.callCount != 1 {
-		t.Fatalf("expected 1 provider call, got %d", fake.callCount)
+		t.Fatalf("预期调用 Provider 1 次，实际为 %d 次", fake.callCount)
 	}
 
 	if resp.Content != "测试回答" {
-		t.Errorf("expected 测试回答, got %s", resp.Content)
+		t.Errorf("预期回答为“测试回答”，实际为 %s", resp.Content)
 	}
 
 	if resp.Provider != "fake" {
-		t.Errorf("expected fake, got %s", resp.Provider)
+		t.Errorf("预期 Provider 为 fake，实际为 %s", resp.Provider)
 	}
 }
 
@@ -139,11 +139,11 @@ func TestGatewayProviderError(t *testing.T) {
 	_, err := gw.Chat(context.Background(), llm.ChatRequest{})
 
 	if !errors.Is(err, expectedErr) {
-		t.Fatalf("expected provider error, got %v", err)
+		t.Fatalf("预期得到 Provider 错误，实际为 %v", err)
 	}
 
 	if fake.callCount != 1 {
-		t.Fatalf("expected 1 provider call, got %d", fake.callCount)
+		t.Fatalf("预期调用 Provider 1 次，实际为 %d 次", fake.callCount)
 	}
 }
 
@@ -175,15 +175,15 @@ func TestGatewayChatRetrySuccess(t *testing.T) {
 	resp, err := gw.Chat(context.Background(), llm.ChatRequest{})
 
 	if err != nil {
-		t.Fatalf("expected retry success, got error: %v", err)
+		t.Fatalf("预期重试后成功，实际错误为: %v", err)
 	}
 
 	if fake.callCount != 2 {
-		t.Fatalf("expected 2 provider calls, got %d", fake.callCount)
+		t.Fatalf("预期调用 Provider 2 次，实际为 %d 次", fake.callCount)
 	}
 
 	if resp.Content != "重试成功" {
-		t.Errorf("expected 重试成功, got %s", resp.Content)
+		t.Errorf("预期回答为“重试成功”，实际为 %s", resp.Content)
 	}
 }
 
@@ -204,12 +204,12 @@ func TestGatewayChatMaxAttempts(t *testing.T) {
 	_, err := gw.Chat(context.Background(), llm.ChatRequest{})
 
 	if err == nil {
-		t.Fatal("expected error after max attempts")
+		t.Fatal("达到最大尝试次数后应返回错误")
 	}
 
 	if fake.callCount != maxAttempts {
 		t.Fatalf(
-			"expected %d provider calls, got %d",
+			"预期调用 Provider %d 次，实际为 %d 次",
 			maxAttempts,
 			fake.callCount,
 		)
@@ -231,11 +231,11 @@ func TestGatewayChatNonRetryableError(t *testing.T) {
 	_, err := gw.Chat(context.Background(), llm.ChatRequest{})
 
 	if err == nil {
-		t.Fatal("expected non-retryable error")
+		t.Fatal("预期返回不可重试错误")
 	}
 
 	if fake.callCount != 1 {
-		t.Fatalf("expected 1 provider call, got %d", fake.callCount)
+		t.Fatalf("预期调用 Provider 1 次，实际为 %d 次", fake.callCount)
 	}
 }
 
@@ -270,11 +270,11 @@ func TestGatewayChatTotalTimeout(t *testing.T) {
 	_, err := gw.Chat(context.Background(), llm.ChatRequest{})
 
 	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("expected deadline exceeded, got %v", err)
+		t.Fatalf("预期返回截止时间错误，实际为 %v", err)
 	}
 
 	if fake.callCount != 1 {
-		t.Fatalf("expected 1 provider call, got %d", fake.callCount)
+		t.Fatalf("预期调用 Provider 1 次，实际为 %d 次", fake.callCount)
 	}
 }
 
@@ -310,11 +310,11 @@ func TestGatewayChatStreamRetrySuccess(t *testing.T) {
 	events, err := gw.ChatStream(context.Background(), llm.ChatRequest{})
 
 	if err != nil {
-		t.Fatalf("expected stream retry success, got error: %v", err)
+		t.Fatalf("预期流式调用重试后成功，实际错误为: %v", err)
 	}
 
 	if fake.streamCallCount != 2 {
-		t.Fatalf("expected 2 stream calls, got %d", fake.streamCallCount)
+		t.Fatalf("预期调用流式 Provider 2 次，实际为 %d 次", fake.streamCallCount)
 	}
 
 	var (
@@ -324,7 +324,7 @@ func TestGatewayChatStreamRetrySuccess(t *testing.T) {
 
 	for event := range events {
 		if event.Err != nil {
-			t.Fatalf("unexpected stream error: %v", event.Err)
+			t.Fatalf("未预期的流式错误: %v", event.Err)
 		}
 
 		if event.Delta == "你好" {
@@ -337,11 +337,11 @@ func TestGatewayChatStreamRetrySuccess(t *testing.T) {
 	}
 
 	if !gotDelta {
-		t.Error("expected to receive delta event")
+		t.Error("预期收到增量事件")
 	}
 
 	if !gotDone {
-		t.Error("expected to receive done event")
+		t.Error("预期收到完成事件")
 	}
 }
 
@@ -368,12 +368,12 @@ func TestGatewayChatStreamMaxAttempts(t *testing.T) {
 	_, err := gw.ChatStream(context.Background(), llm.ChatRequest{})
 
 	if err == nil {
-		t.Fatal("expected error after max attempts")
+		t.Fatal("达到最大尝试次数后应返回错误")
 	}
 
 	if fake.streamCallCount != maxAttempts {
 		t.Fatalf(
-			"expected %d stream calls, got %d",
+			"预期调用流式 Provider %d 次，实际为 %d 次",
 			maxAttempts,
 			fake.streamCallCount,
 		)
@@ -401,11 +401,11 @@ func TestGatewayChatStreamNonRetryableError(t *testing.T) {
 	_, err := gw.ChatStream(context.Background(), llm.ChatRequest{})
 
 	if err == nil {
-		t.Fatal("expected non-retryable error")
+		t.Fatal("预期返回不可重试错误")
 	}
 
 	if fake.streamCallCount != 1 {
-		t.Fatalf("expected 1 stream call, got %d", fake.streamCallCount)
+		t.Fatalf("预期调用流式 Provider 1 次，实际为 %d 次", fake.streamCallCount)
 	}
 }
 
@@ -438,26 +438,26 @@ func TestGatewayChatStreamNoRetryAfterStarted(t *testing.T) {
 	events, err := gw.ChatStream(context.Background(), llm.ChatRequest{})
 
 	if err != nil {
-		t.Fatalf("expected stream initialization success, got error: %v", err)
+		t.Fatalf("预期流式初始化成功，实际错误为: %v", err)
 	}
 
 	event, ok := <-events
 
 	if !ok {
-		t.Fatal("expected to receive stream error event")
+		t.Fatal("预期收到流式错误事件")
 	}
 
 	if event.Err == nil {
-		t.Fatal("expected stream error event")
+		t.Fatal("预期收到流式错误事件")
 	}
 
 	if !errors.Is(event.Err, expectedErr) {
-		t.Fatalf("expected original stream error, got %v", event.Err)
+		t.Fatalf("预期得到原始流式错误，实际为 %v", event.Err)
 	}
 
 	if fake.streamCallCount != 1 {
 		t.Fatalf(
-			"expected no retry after stream started, got %d calls",
+			"流建立后不应重试，实际调用了 %d 次",
 			fake.streamCallCount,
 		)
 	}
@@ -496,26 +496,26 @@ func TestGatewayChatStreamTotalTimeout(t *testing.T) {
 	events, err := gw.ChatStream(context.Background(), llm.ChatRequest{})
 
 	if err != nil {
-		t.Fatalf("expected stream initialization success, got error: %v", err)
+		t.Fatalf("预期流式初始化成功，实际错误为: %v", err)
 	}
 
 	select {
 	case event, ok := <-events:
 		if !ok {
-			t.Fatal("expected timeout event, but stream closed")
+			t.Fatal("预期收到超时事件，但流已关闭")
 		}
 
 		if event.Err == nil {
-			t.Fatal("expected timeout error event")
+			t.Fatal("预期收到超时错误事件")
 		}
 
 	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for stream timeout event")
+		t.Fatal("等待流式超时事件超时")
 	}
 
 	if fake.streamCallCount != 1 {
 		t.Fatalf(
-			"expected 1 stream call, got %d",
+			"预期调用流式 Provider 1 次，实际为 %d 次",
 			fake.streamCallCount,
 		)
 	}

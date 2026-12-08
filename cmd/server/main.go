@@ -34,6 +34,7 @@ func run() error {
 
 	//2.初始化 logger
 	log := logger.New(cfg.LogLevel)
+	slog.SetDefault(log)
 
 	//3.输出一条结构化启动日志
 	log.Info("服务器启动中",

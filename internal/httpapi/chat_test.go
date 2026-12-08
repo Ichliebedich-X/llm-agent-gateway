@@ -64,31 +64,31 @@ func TestChatHandlerSuccess(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("expected status 200, got %d: %s",
+		t.Fatalf("预期状态码 200，实际为 %d: %s",
 			recorder.Code, recorder.Body.String())
 	}
 
 	if !gw.called {
-		t.Fatal("expected gateway to be called")
+		t.Fatal("预期应调用 Gateway")
 	}
 
 	if gw.lastReq.Model != "mock" {
-		t.Errorf("expected model mock, got %q", gw.lastReq.Model)
+		t.Errorf("预期模型为 mock，实际为 %q", gw.lastReq.Model)
 	}
 
 	if len(gw.lastReq.Messages) != 1 ||
 		gw.lastReq.Messages[0].Content != "你好" {
-		t.Errorf("unexpected messages: %+v", gw.lastReq.Messages)
+		t.Errorf("未预期的消息内容: %+v", gw.lastReq.Messages)
 	}
 
 	if recorder.Header().Get("Content-Type") !=
 		"application/json; charset=utf-8" {
-		t.Errorf("unexpected Content-Type: %q",
+		t.Errorf("未预期的 Content-Type: %q",
 			recorder.Header().Get("Content-Type"))
 	}
 
 	if !strings.Contains(recorder.Body.String(), "mock-v1") {
-		t.Errorf("response does not contain model: %s",
+		t.Errorf("响应中不包含模型信息: %s",
 			recorder.Body.String())
 	}
 }
@@ -108,11 +108,11 @@ func TestChatHandlerInvalidJSON(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("expected status 400, got %d", recorder.Code)
+		t.Fatalf("预期状态码 400，实际为 %d", recorder.Code)
 	}
 
 	if gw.called {
-		t.Fatal("gateway should not be called for invalid JSON")
+		t.Fatal("非法 JSON 不应调用 Gateway")
 	}
 }
 
@@ -137,11 +137,11 @@ func TestChatHandlerEmptyMessages(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("expected status 400, got %d", recorder.Code)
+		t.Fatalf("预期状态码 400，实际为 %d", recorder.Code)
 	}
 
 	if gw.called {
-		t.Fatal("gateway should not be called when messages are empty")
+		t.Fatal("消息为空时不应调用 Gateway")
 	}
 }
 
@@ -168,11 +168,11 @@ func TestChatHandlerInvalidRole(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("expected status 400, got %d", recorder.Code)
+		t.Fatalf("预期状态码 400，实际为 %d", recorder.Code)
 	}
 
 	if gw.called {
-		t.Fatal("gateway should not be called for invalid role")
+		t.Fatal("消息角色非法时不应调用 Gateway")
 	}
 }
 
@@ -195,11 +195,11 @@ func TestChatHandlerRequestTooLarge(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("expected status 413, got %d", recorder.Code)
+		t.Fatalf("预期状态码 413，实际为 %d", recorder.Code)
 	}
 
 	if gw.called {
-		t.Fatal("gateway should not be called for oversized body")
+		t.Fatal("请求体过大时不应调用 Gateway")
 	}
 }
 
@@ -220,20 +220,20 @@ func TestChatHandlerInternalError(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("expected status 500, got %d", recorder.Code)
+		t.Fatalf("预期状态码 500，实际为 %d", recorder.Code)
 	}
 
 	if !gw.called {
-		t.Fatal("expected gateway to be called")
+		t.Fatal("预期应调用 Gateway")
 	}
 
 	// 不应该把内部错误原文暴露给客户端
 	if strings.Contains(recorder.Body.String(), "unexpected internal failure") {
-		t.Fatal("internal error should not be exposed to client")
+		t.Fatal("不应向客户端暴露内部错误原文")
 	}
 
 	if !strings.Contains(recorder.Body.String(), "internal_error") {
-		t.Fatal("expected internal_error code")
+		t.Fatal("预期错误码为 internal_error")
 	}
 }
 
@@ -281,14 +281,14 @@ func TestChatHandlerProviderErrorMapping(t *testing.T) {
 
 			if recorder.Code != tt.wantStatus {
 				t.Fatalf(
-					"expected status %d, got %d",
+					"预期状态码 %d，实际为 %d",
 					tt.wantStatus,
 					recorder.Code,
 				)
 			}
 			if !strings.Contains(recorder.Body.String(), tt.wantCode) {
 				t.Fatalf(
-					"expected code %s, got %s",
+					"预期错误码 %s，实际响应为 %s",
 					tt.wantCode,
 					recorder.Body.String(),
 				)
@@ -313,7 +313,7 @@ func TestChatHandlerCanceledRequestDoesNotWrite(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 
 	if recorder.Body.Len() != 0 {
-		t.Fatalf("expected empty response after cancellation, got %s", recorder.Body.String())
+		t.Fatalf("请求取消后不应写响应，实际响应为 %s", recorder.Body.String())
 	}
 }
 
@@ -334,7 +334,7 @@ func TestChatHandlerGatewayTimeout(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusGatewayTimeout {
-		t.Fatalf("expected status 504, got %d", recorder.Code)
+		t.Fatalf("预期状态码 504，实际为 %d", recorder.Code)
 	}
 }
 
@@ -353,15 +353,15 @@ func TestChatHandlerMethodNotAllowed(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("expected status 405, got %d", recorder.Code)
+		t.Fatalf("预期状态码 405，实际为 %d", recorder.Code)
 	}
 
 	if recorder.Header().Get("Allow") != http.MethodPost {
-		t.Errorf("expected Allow: POST, got %q",
+		t.Errorf("预期响应头 Allow: POST，实际为 %q",
 			recorder.Header().Get("Allow"))
 	}
 
 	if gw.called {
-		t.Fatal("gateway should not be called for GET request")
+		t.Fatal("GET 请求不应调用 Gateway")
 	}
 }

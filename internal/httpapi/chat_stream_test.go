@@ -61,7 +61,7 @@ func TestHandleChatStreamSuccess(t *testing.T) {
 
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf(
-			"expected status 200, got %d",
+			"预期状态码 200，实际为 %d",
 			resp.StatusCode,
 		)
 	}
@@ -69,7 +69,7 @@ func TestHandleChatStreamSuccess(t *testing.T) {
 	contentType := resp.Header.Get("Content-Type")
 	if contentType != "text/event-stream" {
 		t.Fatalf(
-			"expected text/event-stream, got %s",
+			"预期 Content-Type 为 text/event-stream，实际为 %s",
 			contentType,
 		)
 	}
@@ -77,23 +77,23 @@ func TestHandleChatStreamSuccess(t *testing.T) {
 	body := recorder.Body.String()
 
 	if !strings.Contains(body, `event: message`) {
-		t.Fatal("expected message event")
+		t.Fatal("预期收到 message 事件")
 	}
 
 	if !strings.Contains(body, `data: {"delta":"Hello "}`) {
-		t.Fatal("expected first text delta")
+		t.Fatal("预期收到第一个文本增量")
 	}
 
 	if !strings.Contains(body, `data: {"delta":"World"}`) {
-		t.Fatal("expected second text delta")
+		t.Fatal("预期收到第二个文本增量")
 	}
 
 	if !strings.Contains(body, "event: done\ndata: [DONE]\n\n") {
-		t.Fatal("expected raw [DONE] end marker")
+		t.Fatal("预期收到原始 [DONE] 结束标记")
 	}
 
 	if strings.Contains(body, `data: "[DONE]"`) {
-		t.Fatal("[DONE] should not be JSON-encoded")
+		t.Fatal("[DONE] 不应被 JSON 编码")
 	}
 }
 
@@ -118,7 +118,7 @@ func TestHandleChatStreamInitializationInternalError(t *testing.T) {
 
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf(
-			"expected status 500, got %d",
+			"预期状态码 500，实际为 %d",
 			recorder.Code,
 		)
 	}
@@ -127,7 +127,7 @@ func TestHandleChatStreamInitializationInternalError(t *testing.T) {
 		recorder.Body.String(),
 		"internal_error",
 	) {
-		t.Fatal("expected internal_error code")
+		t.Fatal("预期错误码为 internal_error")
 	}
 }
 
@@ -152,7 +152,7 @@ func TestHandleChatStreamTimeout(t *testing.T) {
 
 	if recorder.Code != http.StatusGatewayTimeout {
 		t.Fatalf(
-			"expected status 504, got %d",
+			"预期状态码 504，实际为 %d",
 			recorder.Code,
 		)
 	}
@@ -186,7 +186,7 @@ func TestHandleChatStreamEventError(t *testing.T) {
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf(
-			"expected status 200, got %d",
+			"预期状态码 200，实际为 %d",
 			recorder.Code,
 		)
 	}
@@ -194,11 +194,11 @@ func TestHandleChatStreamEventError(t *testing.T) {
 	body := recorder.Body.String()
 
 	if !strings.Contains(body, "event: error") {
-		t.Fatal("expected SSE error event")
+		t.Fatal("预期收到 SSE 错误事件")
 	}
 
 	if !strings.Contains(body, "internal_error") {
-		t.Fatal("expected internal_error code")
+		t.Fatal("预期错误码为 internal_error")
 	}
 }
 
@@ -242,6 +242,6 @@ func TestHandleChatStreamCanceled(t *testing.T) {
 	select {
 	case <-handlerDone:
 	case <-time.After(1 * time.Second):
-		t.Fatal("handler did not stop after cancellation")
+		t.Fatal("请求取消后 Handler 未停止")
 	}
 }

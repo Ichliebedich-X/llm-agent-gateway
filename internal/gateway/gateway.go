@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"llm-agent-gateway/internal/llm"
@@ -78,6 +79,14 @@ func (g *Gateway) Chat(
 
 		//attempt=1 对应第一次重试的等待时间
 		delay := g.retryPolicy.delayWithJitter(attempt)
+		slog.Warn(
+			"模型调用失败，准备重试",
+			"attempt", attempt,
+			"max_attempts", g.retryPolicy.MaxAttempts,
+			"error_code", providerErr.Code,
+			"retryable", providerErr.Retryable,
+			"delay", delay,
+		)
 
 		if err := waitForRetry(modelCtx, delay); err != nil {
 			return llm.ChatResponse{}, err
@@ -146,6 +155,14 @@ func (g *Gateway) ChatStream(
 		}
 
 		delay := g.retryPolicy.delayWithJitter(attempt)
+		slog.Warn(
+			"流式模型调用初始化失败，准备重试",
+			"attempt", attempt,
+			"max_attempts", g.retryPolicy.MaxAttempts,
+			"error_code", providerErr.Code,
+			"retryable", providerErr.Retryable,
+			"delay", delay,
+		)
 
 		if err := waitForRetry(modelCtx, delay); err != nil {
 			cancel()
