@@ -23,6 +23,10 @@ type Config struct {
 	RetryMaxAttempts int           //最大尝试次数，包含第一次请求
 	RetryBaseDelay   time.Duration //第一次重试前的等待时间
 	RetryMaxDelay    time.Duration //单次退避等待的最大时间
+
+	BreakerEnabled          bool          //是否启用 Provider 熔断
+	BreakerFailureThreshold int           //连续健康故障达到该次数后打开熔断
+	BreakerOpenTimeout      time.Duration //熔断打开后的冷却时间
 }
 
 // Load 读取环境变量、补默认值并校验
@@ -67,6 +71,27 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("无效的 RETRY_MAX_DELAY: %w", err)
 	}
 
+	breakerEnabled, err := strconv.ParseBool(
+		getEnv("BREAKER_ENABLED", "true"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("无效的 BREAKER_ENABLED: %w", err)
+	}
+
+	breakerFailureThreshold, err := strconv.Atoi(
+		getEnv("BREAKER_FAILURE_THRESHOLD", "5"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("无效的 BREAKER_FAILURE_THRESHOLD: %w", err)
+	}
+
+	breakerOpenTimeout, err := time.ParseDuration(
+		getEnv("BREAKER_OPEN_TIMEOUT", "30s"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("无效的 BREAKER_OPEN_TIMEOUT: %w", err)
+	}
+
 	cfg := &Config{
 		AppEnv:          getEnv("APP_ENV", "dev"),
 		HTTPAddr:        getEnv("HTTP_ADDR", ":8080"),
@@ -80,6 +105,10 @@ func Load() (*Config, error) {
 		RetryMaxAttempts: retryMaxAttempts,
 		RetryBaseDelay:   retryBaseDelay,
 		RetryMaxDelay:    retryMaxDelay,
+
+		BreakerEnabled:          breakerEnabled,
+		BreakerFailureThreshold: breakerFailureThreshold,
+		BreakerOpenTimeout:      breakerOpenTimeout,
 	}
 
 	if err := cfg.validate(); err != nil {
@@ -146,6 +175,15 @@ func (c *Config) validate() error {
 		return fmt.Errorf(
 			"RETRY_MAX_DELAY 必须大于或等于 RETRY_BASE_DELAY",
 		)
+	}
+
+	if c.BreakerEnabled {
+		if c.BreakerFailureThreshold < 1 {
+			return fmt.Errorf("BREAKER_FAILURE_THRESHOLD 必须至少为 1")
+		}
+		if c.BreakerOpenTimeout <= 0 {
+			return fmt.Errorf("BREAKER_OPEN_TIMEOUT 必须大于零")
+		}
 	}
 
 	return nil

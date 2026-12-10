@@ -144,6 +144,16 @@ func TestChatHandlerErrorMappingWithoutApifox(t *testing.T) {
 			wantCode:   "provider_error",
 		},
 		{
+			name: "circuit open",
+			err: llm.NewProviderError(
+				llm.ErrorCodeCircuitOpen,
+				"模型服务已熔断",
+				nil,
+			),
+			wantStatus: http.StatusServiceUnavailable,
+			wantCode:   "circuit_open",
+		},
+		{
 			// 普通 error 不是 ProviderError，说明是网关内部错误
 			name:       "unknown internal error",
 			err:        errors.New("unexpected internal failure"),

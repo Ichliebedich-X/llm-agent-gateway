@@ -13,6 +13,7 @@ const (
 	ErrorCodeUnavailable    ErrorCode = "unavailable"     //模型服务不可用
 	ErrorCodeUpstreamError  ErrorCode = "upstream_error"  //上游服务或响应错误
 	ErrorCodeCanceled       ErrorCode = "canceled"        //服务被取消
+	ErrorCodeCircuitOpen    ErrorCode = "circuit_open"    //熔断器已打开，快速拒绝请求
 )
 
 // ProviderError 表示模型 Provider 调用过程中发生的错误

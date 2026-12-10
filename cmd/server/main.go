@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"llm-agent-gateway/internal/gateway"
 	"llm-agent-gateway/internal/httpapi"
+	"llm-agent-gateway/internal/providerbreaker"
 	"llm-agent-gateway/internal/providerfactory"
 	"log/slog"
 	"net/http"
@@ -49,6 +50,15 @@ func run() error {
 	provider, err := providerfactory.New(cfg)
 	if err != nil {
 		return fmt.Errorf("创建模型服务提供方失败: %w", err)
+	}
+	if cfg.BreakerEnabled {
+		provider = providerbreaker.New(
+			provider,
+			providerbreaker.Policy{
+				FailureThreshold: cfg.BreakerFailureThreshold,
+				OpenDuration:     cfg.BreakerOpenTimeout,
+			},
+		)
 	}
 
 	// 5. 创建 Gateway，并注入 Provider

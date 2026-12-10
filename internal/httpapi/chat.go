@@ -129,6 +129,12 @@ func classifyProviderError(err error) providerErrorInfo {
 			Code:       "provider_unavailable",
 			Message:    "模型服务暂时不可用",
 		}
+	case llm.ErrorCodeCircuitOpen:
+		return providerErrorInfo{
+			StatusCode: http.StatusServiceUnavailable,
+			Code:       "circuit_open",
+			Message:    "模型服务已熔断，请稍后再试",
+		}
 	case llm.ErrorCodeCanceled:
 		return providerErrorInfo{Canceled: true}
 	case llm.ErrorCodeUpstreamError:
