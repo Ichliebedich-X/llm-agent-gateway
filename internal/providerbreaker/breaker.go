@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"llm-agent-gateway/internal/llm"
+	"llm-agent-gateway/internal/requestid"
 )
 
 // State 表示熔断器当前所处的状态
@@ -99,7 +100,7 @@ func (b *Breaker) Chat(
 	req llm.ChatRequest,
 ) (llm.ChatResponse, error) {
 	// 先申请调用资格，熔断时直接返回错误
-	p, err := b.acquire()
+	p, err := b.acquire(ctx)
 	if err != nil {
 		return llm.ChatResponse{}, err
 	}
@@ -124,7 +125,7 @@ func (b *Breaker) ChatStream(
 	ctx context.Context,
 	req llm.ChatRequest,
 ) (<-chan llm.StreamEvent, error) {
-	p, err := b.acquire()
+	p, err := b.acquire(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +149,7 @@ func (b *Breaker) ChatStream(
 
 // acquire 判断当前请求是否允许调用底层 Provider
 // 调用期间持有互斥锁，保证状态转换和探测资格分配的原子性
-func (b *Breaker) acquire() (permit, error) {
+func (b *Breaker) acquire(ctx context.Context) (permit, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -171,6 +172,7 @@ func (b *Breaker) acquire() (permit, error) {
 
 		slog.Info(
 			"熔断器进入半开状态",
+			"request_id", requestid.FromContext(ctx),
 			"provider", b.Name(),
 			"from_state", oldState,
 			"to_state", b.state,
@@ -263,7 +265,7 @@ func (b *Breaker) finish(
 	// Closed 状态下清空连续失败次数；
 	// Half-Open 状态下恢复为 Closed
 	if err == nil {
-		b.resetLocked()
+		b.resetLocked(ctx)
 		return
 	}
 
@@ -278,7 +280,7 @@ func (b *Breaker) finish(
 	}
 
 	// 记录一次实际 Provider 调用产生的健康故障
-	b.recordFailureLocked(p.probe)
+	b.recordFailureLocked(ctx, p.probe)
 }
 
 // releaseProbeLocked 释放当前探测资格
@@ -290,7 +292,7 @@ func (b *Breaker) releaseProbeLocked() {
 
 // resetLocked 将熔断器恢复到 Closed 状态
 // 调用者必须已经持有 b.mu
-func (b *Breaker) resetLocked() {
+func (b *Breaker) resetLocked(ctx context.Context) {
 	oldState := b.state
 
 	b.failures = 0
@@ -306,6 +308,7 @@ func (b *Breaker) resetLocked() {
 
 		slog.Info(
 			"熔断器恢复关闭状态",
+			"request_id", requestid.FromContext(ctx),
 			"provider", b.Name(),
 			"from_state", oldState,
 			"to_state", b.state,
@@ -318,7 +321,7 @@ func (b *Breaker) resetLocked() {
 // recordFailureLocked 记录一次 Provider 健康故障
 // Half-Open 探测失败会重新进入 Open，并重新计算冷却时间
 // 调用者必须已经持有 b.mu
-func (b *Breaker) recordFailureLocked(probe bool) {
+func (b *Breaker) recordFailureLocked(ctx context.Context, probe bool) {
 	oldState := b.state
 	b.failures++
 
@@ -336,6 +339,7 @@ func (b *Breaker) recordFailureLocked(probe bool) {
 
 		slog.Warn(
 			"模型服务健康故障达到阈值，熔断器打开",
+			"request_id", requestid.FromContext(ctx),
 			"provider", b.Name(),
 			"from_state", oldState,
 			"to_state", b.state,

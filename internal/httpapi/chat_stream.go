@@ -5,10 +5,11 @@ package httpapi
 import (
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 
 	"llm-agent-gateway/internal/llm"
+	"llm-agent-gateway/internal/requestid"
 )
 
 // StreamMessage 表示 SSE 中一次文本增量事件的数据
@@ -40,7 +41,16 @@ func handleChatStream(
 	// 因此仍然可以返回普通 JSON 错误
 	events, err := gw.ChatStream(r.Context(), req)
 	if err != nil {
-		log.Printf("聊天流初始化失败: %v", err)
+		errorCode := "internal_error"
+		if code, ok := llm.ErrorCodeOf(err); ok {
+			errorCode = string(code)
+		}
+		slog.Error(
+			"聊天流初始化失败",
+			"request_id", requestid.FromContext(r.Context()),
+			"error_code", errorCode,
+			"err", err,
+		)
 		writeProviderError(w, r, err)
 		return
 	}
@@ -67,7 +77,16 @@ func handleChatStream(
 
 			// 处理流式生成期间发生的普通错误
 			if event.Err != nil {
-				log.Printf("聊天流生成失败: %v", event.Err)
+				errorCode := "internal_error"
+				if code, ok := llm.ErrorCodeOf(event.Err); ok {
+					errorCode = string(code)
+				}
+				slog.Error(
+					"聊天流生成失败",
+					"request_id", requestid.FromContext(r.Context()),
+					"error_code", errorCode,
+					"err", event.Err,
+				)
 
 				info := classifyRequestProviderError(r, event.Err)
 				if info.Canceled {
@@ -105,7 +124,11 @@ func handleChatStream(
 				}
 
 				if err := writeSSEEvent(w, controller, "message", data); err != nil {
-					log.Printf("写入 SSE 事件失败: %v", err)
+					slog.Error(
+						"写入 SSE 事件失败",
+						"request_id", requestid.FromContext(r.Context()),
+						"err", err,
+					)
 					return
 				}
 			}

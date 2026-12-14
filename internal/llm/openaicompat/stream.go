@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"llm-agent-gateway/internal/llm"
 )
@@ -16,7 +17,11 @@ import (
 func (p *Provider) ChatStream(
 	ctx context.Context,
 	req llm.ChatRequest,
-) (<-chan llm.StreamEvent, error) {
+) (result <-chan llm.StreamEvent, err error) {
+	start := time.Now()
+	defer func() {
+		logProviderResult(ctx, "chat_stream", req.Model, start, err)
+	}()
 	// 为本次流式请求设置超时时间
 	streamCtx, cancel := context.WithTimeout(ctx, p.timeout)
 

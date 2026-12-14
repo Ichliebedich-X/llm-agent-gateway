@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 
 	"llm-agent-gateway/internal/llm"
+	"llm-agent-gateway/internal/requestid"
 )
 
 const (
@@ -298,7 +299,16 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 		//2.普通调用：统一交给分类函数判断超时、鉴权失败等情况
 		resp, err := gw.Chat(r.Context(), req)
 		if err != nil {
-			log.Printf("聊天网关调用失败: %v", err)
+			errorCode := "internal_error"
+			if code, ok := llm.ErrorCodeOf(err); ok {
+				errorCode = string(code)
+			}
+			slog.Error(
+				"聊天网关调用失败",
+				"request_id", requestid.FromContext(r.Context()),
+				"error_code", errorCode,
+				"err", err,
+			)
 			writeProviderError(w, r, err)
 			return
 		}

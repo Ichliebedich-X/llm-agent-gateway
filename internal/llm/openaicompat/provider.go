@@ -7,14 +7,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
 	"llm-agent-gateway/internal/llm"
+	"llm-agent-gateway/internal/requestid"
 )
 
-const maxErrorBodySize = 4 * 1024
+const (
+	maxErrorBodySize = 4 * 1024
+	providerName     = "openaicompat"
+)
 
 // Provider 实现 OpenAI-compatible 协议的普通和流式聊天调用
 type Provider struct {
@@ -35,15 +40,47 @@ func New(baseURL, apiKey string, timeout time.Duration) *Provider {
 }
 
 func (p *Provider) Name() string {
-	return "openaicompat"
+	return providerName
+}
+
+// logProviderResult 记录 Provider 调用结果，不记录 API Key、Prompt 或上游原始错误体。
+func logProviderResult(
+	ctx context.Context,
+	operation string,
+	model string,
+	start time.Time,
+	err error,
+) {
+	attrs := []any{
+		"request_id", requestid.FromContext(ctx),
+		"provider", providerName,
+		"operation", operation,
+		"model", model,
+		"duration_ms", time.Since(start).Milliseconds(),
+	}
+
+	if err == nil {
+		slog.Info("模型服务调用成功", attrs...)
+		return
+	}
+
+	errorCode := "unknown"
+	if code, ok := llm.ErrorCodeOf(err); ok {
+		errorCode = string(code)
+	}
+	attrs = append(attrs, "error_code", errorCode)
+	slog.Warn("模型服务调用失败", attrs...)
 }
 
 // Chat暂时负责普通的非流式模式调用
 func (p *Provider) Chat(
 	ctx context.Context,
 	req llm.ChatRequest,
-) (llm.ChatResponse, error) {
-	var result llm.ChatResponse
+) (result llm.ChatResponse, err error) {
+	start := time.Now()
+	defer func() {
+		logProviderResult(ctx, "chat", req.Model, start, err)
+	}()
 
 	//1.为本次请求设置超过时间
 	ctx, cancle := context.WithTimeout(ctx, p.timeout)

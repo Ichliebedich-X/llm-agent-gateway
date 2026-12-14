@@ -76,11 +76,12 @@ func run() error {
 
 	// 6. 创建 Router，并注入 Gateway
 	router := httpapi.NewRouter(gw)
+	handler := httpapi.WithRequestID(log, router)
 
 	// 7. 创建 HTTP Server
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
-		Handler: router,
+		Handler: handler,
 
 		// HTTP 超时配置
 		ReadHeaderTimeout: 5 * time.Second,

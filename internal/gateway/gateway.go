@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"llm-agent-gateway/internal/llm"
+	"llm-agent-gateway/internal/requestid"
 )
 
 // Gateway 负责模型调用的业务编排
@@ -81,6 +82,7 @@ func (g *Gateway) Chat(
 		delay := g.retryPolicy.delayWithJitter(attempt)
 		slog.Warn(
 			"模型调用失败，准备重试",
+			"request_id", requestid.FromContext(modelCtx),
 			"attempt", attempt,
 			"max_attempts", g.retryPolicy.MaxAttempts,
 			"error_code", providerErr.Code,
@@ -157,6 +159,7 @@ func (g *Gateway) ChatStream(
 		delay := g.retryPolicy.delayWithJitter(attempt)
 		slog.Warn(
 			"流式模型调用初始化失败，准备重试",
+			"request_id", requestid.FromContext(modelCtx),
 			"attempt", attempt,
 			"max_attempts", g.retryPolicy.MaxAttempts,
 			"error_code", providerErr.Code,
