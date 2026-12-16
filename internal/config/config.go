@@ -27,6 +27,10 @@ type Config struct {
 	BreakerEnabled          bool          //是否启用 Provider 熔断
 	BreakerFailureThreshold int           //连续健康故障达到该次数后打开熔断
 	BreakerOpenTimeout      time.Duration //熔断打开后的冷却时间
+
+	RedisAddr     string //Redis地址
+	RedisPassword string //Redis密码
+	RedisDB       int    //数据库编号
 }
 
 // Load 读取环境变量、补默认值并校验
@@ -71,6 +75,7 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("无效的 RETRY_MAX_DELAY: %w", err)
 	}
 
+	//解析熔断配置
 	breakerEnabled, err := strconv.ParseBool(
 		getEnv("BREAKER_ENABLED", "true"),
 	)
@@ -92,6 +97,14 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("无效的 BREAKER_OPEN_TIMEOUT: %w", err)
 	}
 
+	//读取 redis 的环境变量
+	redisDB, err := strconv.Atoi( //string 转换为 int
+		getEnv("REDIS_DB", "0"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("无效的 REDIS_DB: %w", err)
+	}
+
 	cfg := &Config{
 		AppEnv:          getEnv("APP_ENV", "dev"),
 		HTTPAddr:        getEnv("HTTP_ADDR", ":8080"),
@@ -109,6 +122,10 @@ func Load() (*Config, error) {
 		BreakerEnabled:          breakerEnabled,
 		BreakerFailureThreshold: breakerFailureThreshold,
 		BreakerOpenTimeout:      breakerOpenTimeout,
+
+		RedisAddr:     getEnv("REDIS_ADDR", "127.0.0.1:6379"),
+		RedisPassword: os.Getenv("REDIS_PASSWORD"),
+		RedisDB:       redisDB,
 	}
 
 	if err := cfg.validate(); err != nil {
@@ -177,6 +194,7 @@ func (c *Config) validate() error {
 		)
 	}
 
+	// 熔断校验
 	if c.BreakerEnabled {
 		if c.BreakerFailureThreshold < 1 {
 			return fmt.Errorf("BREAKER_FAILURE_THRESHOLD 必须至少为 1")
@@ -184,6 +202,16 @@ func (c *Config) validate() error {
 		if c.BreakerOpenTimeout <= 0 {
 			return fmt.Errorf("BREAKER_OPEN_TIMEOUT 必须大于零")
 		}
+	}
+
+	// Redis校验
+	if c.RedisAddr == "" {
+		return fmt.Errorf("REDIS_ADDR 不能为空")
+	}
+
+	// Redis数据库编号不能是负数
+	if c.RedisDB < 0 {
+		return fmt.Errorf("REDIS_DB 不能小于零")
 	}
 
 	return nil

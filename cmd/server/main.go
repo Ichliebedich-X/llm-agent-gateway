@@ -8,6 +8,7 @@ import (
 	"llm-agent-gateway/internal/httpapi"
 	"llm-agent-gateway/internal/providerbreaker"
 	"llm-agent-gateway/internal/providerfactory"
+	"llm-agent-gateway/internal/redisclient"
 	"log/slog"
 	"net/http"
 	"os"
@@ -37,7 +38,34 @@ func run() error {
 	log := logger.New(cfg.LogLevel)
 	slog.SetDefault(log)
 
-	//3.输出一条结构化启动日志
+	//3.初始化 Redis 客户端
+	redisClient := redisclient.New(cfg)
+
+	//服务退出时关闭 Redis客户端，释放资源
+	defer func() {
+		if err := redisClient.Close(); err != nil {
+			log.Warn("关闭 Redis 客户端失败", "err", err)
+		}
+	}()
+
+	//4.验证 Redis 连接
+	//为 ping 操作设置三秒超时
+	pingCtx, cancel := context.WithTimeout(
+		context.Background(),
+		3*time.Second,
+	)
+
+	//向 Redis发送 ping
+	err = redisClient.Ping(pingCtx).Err()
+	cancel()
+
+	if err != nil {
+		return fmt.Errorf("连接 Redist 失败: %w", err)
+	}
+
+	log.Info("Redis 连接成功", "addr", cfg.RedisAddr, "db", cfg.RedisDB)
+
+	//5.输出一条结构化启动日志
 	log.Info("服务器启动中",
 		"service", "llm-agent-gateway",
 		"env", cfg.AppEnv,
@@ -46,7 +74,7 @@ func run() error {
 		"provider", cfg.ModelProvider,
 	)
 
-	// 4. 根据配置创建 Provider
+	//6.根据配置创建 Provider
 	provider, err := providerfactory.New(cfg)
 	if err != nil {
 		return fmt.Errorf("创建模型服务提供方失败: %w", err)
@@ -61,7 +89,7 @@ func run() error {
 		)
 	}
 
-	// 5. 创建 Gateway，并注入 Provider
+	//7.创建 Gateway，并注入 Provider
 	retryPolicy := gateway.RetryPolicy{
 		MaxAttempts: cfg.RetryMaxAttempts,
 		BaseDelay:   cfg.RetryBaseDelay,
@@ -74,11 +102,11 @@ func run() error {
 		retryPolicy,
 	)
 
-	// 6. 创建 Router，并注入 Gateway
+	//8.创建 Router，并注入 Gateway
 	router := httpapi.NewRouter(gw)
 	handler := httpapi.WithRequestID(log, router)
 
-	// 7. 创建 HTTP Server
+	//9.创建 HTTP Server
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
 		Handler: handler,
@@ -90,7 +118,7 @@ func run() error {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	//8.监听退出信号
+	//10.监听退出信号
 	ctx, stop := signal.NotifyContext( //收到退出信号后，这个通道会被关闭，说明该开始关闭服务了
 		context.Background(),
 		os.Interrupt,    //通常对应终端里的 Ctrl+C
@@ -98,7 +126,7 @@ func run() error {
 	)
 	defer stop() //停止监听信号，释放相关资源
 
-	//9.在 goroutine 中启动 HTTP 服务
+	//11.在 goroutine 中启动 HTTP 服务
 	serverErr := make(chan error, 1)
 
 	go func() {
@@ -107,7 +135,7 @@ func run() error {
 		serverErr <- server.ListenAndServe()
 	}()
 
-	//10.主 goroutine 通过 select 等待服务异常退出，或者收到退出信号
+	//12.主 goroutine 通过 select 等待服务异常退出，或者收到退出信号
 	select {
 	case err := <-serverErr:
 		// HTTP 服务自行退出
@@ -121,7 +149,7 @@ func run() error {
 		log.Info("收到退出信号")
 	}
 
-	//11.有序关闭 HTTP 服务
+	//13.有序关闭 HTTP 服务
 	//设置最多等待10s的关闭等待时间，Shutdown 会停止接受新请求，并等待正在处理的请求结束；超过期限就会返回错误
 	shutdownCtx, cancel := context.WithTimeout(
 		context.Background(),
@@ -138,7 +166,7 @@ func run() error {
 		}
 	}
 
-	//12.等待 HTTP服务退出
+	//14.等待 HTTP服务退出
 	err = <-serverErr
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("HTTP 服务器在关闭期间发生故障: %w", err)
