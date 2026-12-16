@@ -64,7 +64,7 @@ func (l *RedisLimiter) Allow(
 		return Decision{}, fmt.Errorf("限流 Key 不能为空")
 	}
 
-	//对 API key 进行 SHA-256 哈希加密存储
+	//对 API Key 进行 SHA-256 哈希，避免将原始 Key 暴露在 Redis 键名中
 	hash := sha256.Sum256([]byte(key))
 	redisKey := "rate_limit:" + hex.EncodeToString(hash[:])
 

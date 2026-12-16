@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"llm-agent-gateway/internal/gateway"
 	"llm-agent-gateway/internal/httpapi"
+	"llm-agent-gateway/internal/httpapi/middleware"
 	"llm-agent-gateway/internal/providerbreaker"
 	"llm-agent-gateway/internal/providerfactory"
 	"llm-agent-gateway/internal/redisclient"
@@ -104,7 +105,7 @@ func run() error {
 
 	//8.创建 Router，并注入 Gateway
 	router := httpapi.NewRouter(gw)
-	handler := httpapi.WithRequestID(log, router)
+	handler := middleware.WithRequestID(log, router)
 
 	//9.创建 HTTP Server
 	server := &http.Server{
