@@ -1,32 +1,17 @@
 package middleware
 
 import (
-	"encoding/json"
 	"net/http"
+
+	"llm-agent-gateway/internal/httpresponse"
 )
 
-type apiErrorResponse struct {
-	Error apiError `json:"error"`
-}
-
-type apiError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
-
+// writeMiddlewareError 写入统一格式的 HTTP 错误响应
 func writeMiddlewareError(
 	w http.ResponseWriter,
 	status int,
 	code string,
 	message string,
 ) {
-	body, _ := json.Marshal(apiErrorResponse{
-		Error: apiError{
-			Code:    code,
-			Message: message,
-		},
-	})
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_, _ = w.Write(body)
+	httpresponse.WriteError(w, status, code, message)
 }

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+
+	"llm-agent-gateway/internal/httpresponse"
 )
 
 // writeJSON 负责把 Go 数据结构编码成 JSON，并写入 HTTP 响应
@@ -24,19 +26,12 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	}
 }
 
-// writeError 负责组装统一的错误结构，再交给 writeJSON
+// writeError 负责写入统一格式的 HTTP 错误响应
 func writeError(
 	w http.ResponseWriter,
 	status int,
 	code string,
 	message string,
 ) {
-	response := ErrorResponse{
-		Error: APIError{
-			Code:    code,
-			Message: message,
-		},
-	}
-
-	writeJSON(w, status, response)
+	httpresponse.WriteError(w, status, code, message)
 }
