@@ -258,17 +258,20 @@ func (c *Config) validate() error {
 		return fmt.Errorf("REDIS_DB 不能小于零")
 	}
 
-	if c.RateLimitEnabled {
-		if c.GatewayAPIKey == "" {
-			return fmt.Errorf("启用限流时 GATEWAY_API_KEY 不能为空")
-		}
+	// API Key 认证始终开启配置密钥
+	if c.GatewayAPIKey == "" {
+		return fmt.Errorf("GATEWAY_API_KEY 不能为空")
+	}
 
+	// 仅在启用限流时检验限流参数
+	if c.RateLimitEnabled {
 		if c.RateLimitRequests <= 0 {
 			return fmt.Errorf("RATE_LIMIT_REQUESTS 必须大于零")
 		}
 
-		if c.RateLimitWindow <= 0 {
-			return fmt.Errorf("RATE_LIMIT_WINDOW 必须大于零")
+		if c.RateLimitWindow < time.Millisecond {
+			//Redis的 PEXPIRE使用毫秒，配置阶段就拒绝小于1ms的窗口，避免启动到创建限流器时才报错
+			return fmt.Errorf("RATE_LIMIT_WINDOW 不能小于1ms")
 		}
 	}
 

@@ -111,8 +111,14 @@ func run() error {
 		retryPolicy,
 	)
 
-	//8.创建 Router，并注入 Gateway
-	var chatMiddlewares []func(http.Handler) http.Handler
+	//8.配置 Chat 请求中间件：API Key认证和可选的 Redis限流
+
+	//API Key认证始终开启
+	chatMiddlewares := []func(http.Handler) http.Handler{
+		middleware.APIKeyAuth(cfg.GatewayAPIKey),
+	}
+
+	//Redis限流根据配置决定是否开启
 	if cfg.RateLimitEnabled {
 		limiter, err := ratelimit.NewRedisLimiter(
 			redisClient,
@@ -122,9 +128,9 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("创建限流器失败: %w", err)
 		}
+
 		chatMiddlewares = append(
 			chatMiddlewares,
-			middleware.APIKeyAuth(cfg.GatewayAPIKey),
 			middleware.RateLimit(
 				limiter,
 				cfg.RateLimitFailOpen,
@@ -132,11 +138,14 @@ func run() error {
 			),
 		)
 	}
+
+	//9.创建 Router，并注入 Gateway 和中间件
 	router := httpapi.NewRouter(gw, chatMiddlewares...)
 
+	//为所有请求注入 Request ID
 	handler := middleware.WithRequestID(log, router)
 
-	//9.创建 HTTP Server
+	//10.创建 HTTP Server
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
 		Handler: handler,
@@ -148,7 +157,7 @@ func run() error {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	//10.监听退出信号
+	//11.监听退出信号
 	ctx, stop := signal.NotifyContext( //收到退出信号后，这个通道会被关闭，说明该开始关闭服务了
 		context.Background(),
 		os.Interrupt,    //通常对应终端里的 Ctrl+C
@@ -156,7 +165,7 @@ func run() error {
 	)
 	defer stop() //停止监听信号，释放相关资源
 
-	//11.在 goroutine 中启动 HTTP 服务
+	//12.在 goroutine 中启动 HTTP 服务
 	serverErr := make(chan error, 1)
 
 	go func() {
@@ -165,7 +174,7 @@ func run() error {
 		serverErr <- server.ListenAndServe()
 	}()
 
-	//12.主 goroutine 通过 select 等待服务异常退出，或者收到退出信号
+	//13.主 goroutine 通过 select 等待服务异常退出，或者收到退出信号
 	select {
 	case err := <-serverErr:
 		// HTTP 服务自行退出
@@ -179,7 +188,7 @@ func run() error {
 		log.Info("收到退出信号")
 	}
 
-	//13.有序关闭 HTTP 服务
+	//14.有序关闭 HTTP 服务
 	//设置最多等待10s的关闭等待时间，Shutdown 会停止接受新请求，并等待正在处理的请求结束；超过期限就会返回错误
 	shutdownCtx, cancel := context.WithTimeout(
 		context.Background(),
@@ -196,7 +205,7 @@ func run() error {
 		}
 	}
 
-	//14.等待 HTTP服务退出
+	//15.等待 HTTP服务退出
 	err = <-serverErr
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("HTTP 服务器在关闭期间发生故障: %w", err)
