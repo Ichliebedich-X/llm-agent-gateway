@@ -9,6 +9,7 @@ import (
 	"llm-agent-gateway/internal/httpapi/middleware"
 	"llm-agent-gateway/internal/providerbreaker"
 	"llm-agent-gateway/internal/providerfactory"
+	"llm-agent-gateway/internal/ratelimit"
 	"llm-agent-gateway/internal/redisclient"
 	"log/slog"
 	"net/http"
@@ -57,14 +58,21 @@ func run() error {
 	)
 
 	//向 Redis发送 ping
-	err = redisClient.Ping(pingCtx).Err()
+	if cfg.RateLimitEnabled {
+		err = redisClient.Ping(pingCtx).Err()
+	}
 	cancel()
 
-	if err != nil {
-		return fmt.Errorf("连接 Redist 失败: %w", err)
+	if cfg.RateLimitEnabled && err != nil {
+		if !cfg.RateLimitFailOpen {
+			return fmt.Errorf("连接 Redis 失败: %w", err)
+		}
+		log.Warn("Redis 连接失败，按 fail-open 策略启动", "err", err)
 	}
 
-	log.Info("Redis 连接成功", "addr", cfg.RedisAddr, "db", cfg.RedisDB)
+	if cfg.RateLimitEnabled && err == nil {
+		log.Info("Redis 连接成功", "addr", cfg.RedisAddr, "db", cfg.RedisDB)
+	}
 
 	//5.输出一条结构化启动日志
 	log.Info("服务器启动中",
@@ -104,7 +112,28 @@ func run() error {
 	)
 
 	//8.创建 Router，并注入 Gateway
-	router := httpapi.NewRouter(gw)
+	var chatMiddlewares []func(http.Handler) http.Handler
+	if cfg.RateLimitEnabled {
+		limiter, err := ratelimit.NewRedisLimiter(
+			redisClient,
+			cfg.RateLimitRequests,
+			cfg.RateLimitWindow,
+		)
+		if err != nil {
+			return fmt.Errorf("创建限流器失败: %w", err)
+		}
+		chatMiddlewares = append(
+			chatMiddlewares,
+			middleware.APIKeyAuth(cfg.GatewayAPIKey),
+			middleware.RateLimit(
+				limiter,
+				cfg.RateLimitFailOpen,
+				log,
+			),
+		)
+	}
+	router := httpapi.NewRouter(gw, chatMiddlewares...)
+
 	handler := middleware.WithRequestID(log, router)
 
 	//9.创建 HTTP Server

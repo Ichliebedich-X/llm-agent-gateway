@@ -31,6 +31,15 @@ type Config struct {
 	RedisAddr     string //Redis地址
 	RedisPassword string //Redis密码
 	RedisDB       int    //数据库编号
+
+	//API KEY 认证配置
+	GatewayAPIKey string
+
+	//Redis 限流配置
+	RateLimitEnabled  bool
+	RateLimitRequests int
+	RateLimitWindow   time.Duration
+	RateLimitFailOpen bool
 }
 
 // Load 读取环境变量、补默认值并校验
@@ -105,6 +114,34 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("无效的 REDIS_DB: %w", err)
 	}
 
+	rateLimitEnabled, err := strconv.ParseBool(
+		getEnv("RATE_LIMIT_ENABLED", "true"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("无效的 RATE_LIMIT_ENABLED: %w", err)
+	}
+
+	rateLimitRequests, err := strconv.Atoi(
+		getEnv("RATE_LIMIT_REQUESTS", "60"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("无效的 RATE_LIMIT_REQUESTS: %w", err)
+	}
+
+	rateLimitWindow, err := time.ParseDuration(
+		getEnv("RATE_LIMIT_WINDOW", "1m"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("无效的 RATE_LIMIT_WINDOW: %w", err)
+	}
+
+	rateLimitFailOpen, err := strconv.ParseBool(
+		getEnv("RATE_LIMIT_FAIL_OPEN", "false"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("无效的 RATE_LIMIT_FAIL_OPEN: %w", err)
+	}
+
 	cfg := &Config{
 		AppEnv:          getEnv("APP_ENV", "dev"),
 		HTTPAddr:        getEnv("HTTP_ADDR", ":8080"),
@@ -126,6 +163,13 @@ func Load() (*Config, error) {
 		RedisAddr:     getEnv("REDIS_ADDR", "127.0.0.1:6379"),
 		RedisPassword: os.Getenv("REDIS_PASSWORD"),
 		RedisDB:       redisDB,
+
+		GatewayAPIKey: os.Getenv("GATEWAY_API_KEY"),
+
+		RateLimitEnabled:  rateLimitEnabled,
+		RateLimitRequests: rateLimitRequests,
+		RateLimitWindow:   rateLimitWindow,
+		RateLimitFailOpen: rateLimitFailOpen,
 	}
 
 	if err := cfg.validate(); err != nil {
@@ -212,6 +256,20 @@ func (c *Config) validate() error {
 	// Redis数据库编号不能是负数
 	if c.RedisDB < 0 {
 		return fmt.Errorf("REDIS_DB 不能小于零")
+	}
+
+	if c.RateLimitEnabled {
+		if c.GatewayAPIKey == "" {
+			return fmt.Errorf("启用限流时 GATEWAY_API_KEY 不能为空")
+		}
+
+		if c.RateLimitRequests <= 0 {
+			return fmt.Errorf("RATE_LIMIT_REQUESTS 必须大于零")
+		}
+
+		if c.RateLimitWindow <= 0 {
+			return fmt.Errorf("RATE_LIMIT_WINDOW 必须大于零")
+		}
 	}
 
 	return nil

@@ -12,11 +12,14 @@ Go 标准库里负责这件事的组件叫 http.ServeMux。它本质上就是一
 */
 
 // NewRouter 创建路由表，并注入 Chat Handler 所需的 Gateway
-func NewRouter(gw ChatGateway) *http.ServeMux {
+func NewRouter(
+	gw ChatGateway,
+	chatMiddlewares ...func(http.Handler) http.Handler,
+) *http.ServeMux {
 	//NewServeMUx()创建路由表，mux是表的变量名
 	mux := http.NewServeMux()
 
-	//健康检查路由
+	//健康检查不经过 APIKEY 认证和 Chat 限流
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("GET /ready", readyHandler)
 	/*
@@ -25,10 +28,18 @@ func NewRouter(gw ChatGateway) *http.ServeMux {
 		所以这行代码相当于告诉 Go：“有人通过 GET 访问 /health，就调用 healthHandler”
 	*/
 
+	//创建Chat Handler
+	var chatHandler http.Handler = NewChatHandler(gw)
+
+	// 按传入顺序应用 Middleware
+	for i := len(chatMiddlewares) - 1; i >= 0; i-- {
+		chatHandler = chatMiddlewares[i](chatHandler)
+	}
+
 	//Chat 接口路由
-	//NewChatHandler(gw)：创建 Chat Handler，并把 Gateway 传进去。
-	//mux.Handle(...)：将这个 Handler 注册到指定路径。
-	mux.Handle("/v1/chat/completions", NewChatHandler(gw))
+	//NewChatHandler(gw)：创建 Chat Handler，并把 Gateway 传进去
+	//mux.Handle(...)：将这个 Handler 注册到指定路径
+	mux.Handle("/v1/chat/completions", chatHandler)
 
 	//返回路由表
 	return mux
