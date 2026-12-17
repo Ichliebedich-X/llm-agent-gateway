@@ -57,21 +57,33 @@ func run() error {
 		3*time.Second,
 	)
 
-	//向 Redis发送 ping
+	//仅在启用限流时检查 Redis 连接
 	if cfg.RateLimitEnabled {
 		err = redisClient.Ping(pingCtx).Err()
 	}
 	cancel()
 
-	if cfg.RateLimitEnabled && err != nil {
-		if !cfg.RateLimitFailOpen {
-			return fmt.Errorf("连接 Redis 失败: %w", err)
+	//Redis 连接检查只用于记录状态，不阻止服务启动
+	if cfg.RateLimitEnabled {
+		if err != nil {
+			if cfg.RateLimitFailOpen {
+				log.Warn(
+					"Redis 连接失败，限流中间件将按 fail-open 策略放行请求",
+					"err", err,
+				)
+			} else {
+				log.Warn(
+					"Redis 连接失败，限流中间件将按 fail-closed 策略拒绝请求",
+					"err", err,
+				)
+			}
+		} else {
+			log.Info(
+				"Redis 连接成功",
+				"addr", cfg.RedisAddr,
+				"db", cfg.RedisDB,
+			)
 		}
-		log.Warn("Redis 连接失败，按 fail-open 策略启动", "err", err)
-	}
-
-	if cfg.RateLimitEnabled && err == nil {
-		log.Info("Redis 连接成功", "addr", cfg.RedisAddr, "db", cfg.RedisDB)
 	}
 
 	//5.输出一条结构化启动日志
