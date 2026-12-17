@@ -1,6 +1,10 @@
 package httpapi
 
-import "net/http"
+import (
+	"net/http"
+
+	"llm-agent-gateway/internal/apidocs"
+)
 
 /*
 路由（Router）
@@ -18,6 +22,7 @@ func NewRouter(
 ) *http.ServeMux {
 	//NewServeMUx()创建路由表，mux是表的变量名
 	mux := http.NewServeMux()
+	apidocs.Register(mux)
 
 	//健康检查不经过 APIKEY 认证和 Chat 限流
 	mux.HandleFunc("GET /health", healthHandler)
