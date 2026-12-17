@@ -110,7 +110,8 @@ func classifyProviderError(err error) providerErrorInfo {
 	case llm.ErrorCodeAuthentication:
 		return providerErrorInfo{
 			StatusCode: http.StatusServiceUnavailable,
-			Code:       "Provider 认证失败",
+			Code:       "provider_authentication_failed",
+			Message:    "模型服务认证失败",
 		}
 	case llm.ErrorCodeRateLimited:
 		return providerErrorInfo{

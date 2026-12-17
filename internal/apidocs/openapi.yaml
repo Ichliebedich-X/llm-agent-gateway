@@ -1,18 +1,23 @@
+
 openapi: 3.0.3
+
 info:
   title: LLM Agent Gateway API
   version: 1.0.0
   description: |
     基于 Go 的 LLM Gateway，提供健康检查、普通聊天、SSE 流式聊天、
-    API Key 鉴权、请求限流、重试、熔断和 request_id 日志关联。
+    API Key 鉴权、可选 Redis 请求限流、重试、熔断和 request_id 日志关联。
+
 servers:
   - url: http://localhost:8080
     description: 本地开发服务
+
 tags:
   - name: Health
     description: 健康检查
   - name: Chat
     description: 模型聊天
+
 paths:
   /health:
     get:
@@ -30,6 +35,7 @@ paths:
                 $ref: "#/components/schemas/HealthResponse"
               example:
                 status: ok
+
   /ready:
     get:
       tags: [Health]
@@ -46,23 +52,24 @@ paths:
                 $ref: "#/components/schemas/HealthResponse"
               example:
                 status: ok
+
   /v1/chat/completions:
     post:
       tags: [Chat]
       summary: 发起普通或 SSE 流式聊天
       description: |
         stream=false 返回完整 JSON；stream=true 返回 text/event-stream。
-        启用限流时必须在 X-API-Key 中提交客户端 API Key。
-        开启配置或网关策略时，可能返回 429、502、503、504。
+
+        所有聊天请求均必须提供有效的 X-API-Key。
+        X-API-Key 认证始终开启，Redis 限流是可选功能。
+        Redis 限流是否启用由服务端配置决定。
+
+        请求可能因参数错误、认证失败、请求体过大、限流、
+        Provider 异常、熔断或超时而返回相应错误状态码。
+
       security:
         - GatewayApiKey: []
-      parameters:
-        - in: header
-          name: X-API-Key
-          required: true
-          description: 客户端 API Key，用于网关鉴权和限流；不会传递给模型服务
-          schema:
-            type: string
+
       requestBody:
         required: true
         content:
@@ -76,6 +83,7 @@ paths:
               messages:
                 - role: user
                   content: "你好"
+
       responses:
         "200":
           description: 普通 JSON 或 SSE 流式响应
@@ -108,26 +116,32 @@ paths:
 
                 event: done
                 data: [DONE]
+
         "400":
           $ref: "#/components/responses/InvalidRequest"
+
         "401":
           $ref: "#/components/responses/InvalidAPIKey"
+
         "405":
           description: 请求方法错误
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
         "413":
           description: 请求体过大
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
         "429":
           description: 请求频率超限
           headers:
             Retry-After:
+              description: 建议客户端等待的秒数
               schema:
                 type: integer
                 minimum: 1
@@ -141,14 +155,28 @@ paths:
                 error:
                   code: rate_limited
                   message: "请求频率超过限制，请稍后再试"
+
         "500":
           $ref: "#/components/responses/InternalError"
+
+        "501":
+          description: 当前 Provider 不支持该请求能力
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: not_implemented
+                  message: "当前模型服务不支持该请求能力"
+
         "502":
           description: Provider 响应异常
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
         "503":
           description: Provider 或限流服务不可用
           content:
@@ -171,36 +199,43 @@ paths:
                     error:
                       code: rate_limiter_unavailable
                       message: "限流服务暂时不可用"
+
         "504":
           description: Provider 请求超时
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
 components:
   securitySchemes:
     GatewayApiKey:
       type: apiKey
       in: header
       name: X-API-Key
-      description: Gateway 客户端 API Key，不是模型供应商 API Key
+      description: "X-API-Key 认证始终开启，Redis 限流是可选功能"
+
   headers:
     X-Request-ID:
       description: 服务端生成的请求标识
       schema:
         type: string
+
     X-RateLimit-Limit:
       description: 当前窗口允许的最大请求数
       schema:
         type: integer
+
     X-RateLimit-Remaining:
       description: 当前窗口剩余请求数
       schema:
         type: integer
+
     X-RateLimit-Reset:
       description: 当前窗口剩余秒数
       schema:
         type: integer
+
   responses:
     InvalidRequest:
       description: 请求参数错误
@@ -212,6 +247,7 @@ components:
             error:
               code: invalid_request
               message: "消息列表不能为空"
+
     InvalidAPIKey:
       description: API Key 缺失或错误
       content:
@@ -222,6 +258,7 @@ components:
             error:
               code: invalid_api_key
               message: "API Key 无效"
+
     InternalError:
       description: 未知内部错误
       content:
@@ -232,73 +269,104 @@ components:
             error:
               code: internal_error
               message: "内部服务错误"
+
   schemas:
     ChatCompletionRequest:
       type: object
-      required: [model, messages, max_tokens]
+      required:
+        - model
+        - messages
+        - max_tokens
       properties:
         model:
           type: string
           example: deepseek-chat
+
         stream:
           type: boolean
           default: false
+
         max_tokens:
           type: integer
           minimum: 1
           maximum: 4096
           example: 128
+
         messages:
           type: array
           minItems: 1
           items:
             $ref: "#/components/schemas/ChatMessage"
+
     ChatMessage:
       type: object
-      required: [role, content]
+      required:
+        - role
+        - content
       properties:
         role:
           type: string
-          enum: [system, user, assistant, tool]
+          enum:
+            - system
+            - user
+            - assistant
+            - tool
+
         content:
           type: string
           minLength: 1
+
     ChatCompletionResponse:
       type: object
-      required: [provider, model, content, usage]
+      required:
+        - provider
+        - model
+        - content
+        - usage
       properties:
         provider:
           type: string
           example: openaicompat
+
         model:
           type: string
           example: deepseek-chat
+
         content:
           type: string
+
         usage:
           $ref: "#/components/schemas/Usage"
+
     Usage:
       type: object
       properties:
         input_tokens:
           type: integer
+
         output_tokens:
           type: integer
+
     ErrorResponse:
       type: object
-      required: [error]
+      required:
+        - error
       properties:
         error:
           type: object
-          required: [code, message]
+          required:
+            - code
+            - message
           properties:
             code:
               type: string
             message:
               type: string
+
     HealthResponse:
       type: object
-      required: [status]
+      required:
+        - status
       properties:
         status:
           type: string

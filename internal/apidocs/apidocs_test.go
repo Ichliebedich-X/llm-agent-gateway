@@ -19,9 +19,36 @@ func TestSwaggerDocsRoutes(t *testing.T) {
 	if specRecorder.Code != http.StatusOK {
 		t.Fatalf("预期 OpenAPI 状态码 200，实际为 %d", specRecorder.Code)
 	}
-	if !strings.Contains(specRecorder.Body.String(), "openapi: 3.0.3") ||
-		!strings.Contains(specRecorder.Body.String(), "/v1/chat/completions") {
+	spec := specRecorder.Body.String()
+	if !strings.Contains(spec, "openapi: 3.0.3") ||
+		!strings.Contains(spec, "/v1/chat/completions") {
 		t.Fatal("OpenAPI 文档缺少接口定义")
+	}
+	if !strings.Contains(spec, "securitySchemes:") ||
+		!strings.Contains(spec, "- GatewayApiKey: []") {
+		t.Fatal("OpenAPI 文档缺少 API Key security 定义")
+	}
+	if strings.Contains(spec, "      parameters:\n        - in: header") {
+		t.Fatal("OpenAPI 不应同时重复定义 X-API-Key header 参数")
+	}
+	if !strings.Contains(spec, "X-API-Key 认证始终开启，Redis 限流是可选功能") {
+		t.Fatal("OpenAPI 应准确说明认证和限流的关系")
+	}
+	for _, status := range []string{
+		`"400":`,
+		`"401":`,
+		`"405":`,
+		`"413":`,
+		`"429":`,
+		`"500":`,
+		`"501":`,
+		`"502":`,
+		`"503":`,
+		`"504":`,
+	} {
+		if !strings.Contains(spec, status) {
+			t.Fatalf("OpenAPI 缺少状态码 %s", status)
+		}
 	}
 
 	uiRecorder := httptest.NewRecorder()
