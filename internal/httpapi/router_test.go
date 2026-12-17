@@ -11,7 +11,6 @@ import (
 )
 
 // fakeChatGateway 是专门用于测试的 Gateway 替身
-// 它实现了 ChatGateway 接口，不需要调用真实模型
 type fakeChatGateway struct{}
 
 // Chat 模拟一次模型对话，返回固定响应
@@ -47,8 +46,11 @@ func TestHealthHandler(t *testing.T) {
 
 	// 5. 检查响应状态码
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("预期状态码 %d，实际为 %d",
-			http.StatusOK, recorder.Code)
+		t.Fatalf(
+			"预期状态码 %d，实际为 %d",
+			http.StatusOK,
+			recorder.Code,
+		)
 	}
 
 	// 6. 检查响应 Body 是否为合法 JSON
@@ -89,8 +91,11 @@ func TestReadyHandler(t *testing.T) {
 
 	// 5. 检查响应状态码
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("预期状态码 %d，实际为 %d",
-			http.StatusOK, recorder.Code)
+		t.Fatalf(
+			"预期状态码 %d，实际为 %d",
+			http.StatusOK,
+			recorder.Code,
+		)
 	}
 
 	// 6. 检查响应 Body
@@ -112,6 +117,101 @@ func TestReadyHandler(t *testing.T) {
 	}
 }
 
+// 测试健康检查接口不受 Chat 中间件影响
+func TestHealthEndpointsBypassChatMiddlewares(t *testing.T) {
+	var middlewareCalls int
+
+	// 构造一个测试中间件：
+	// 每次执行时记录调用次数，并返回 401
+	testMiddleware := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(
+			w http.ResponseWriter,
+			r *http.Request,
+		) {
+			middlewareCalls++
+
+			http.Error(
+				w,
+				"unauthorized",
+				http.StatusUnauthorized,
+			)
+		})
+	}
+
+	router := NewRouter(
+		fakeChatGateway{},
+		testMiddleware,
+	)
+
+	// 健康检查接口不应该经过 Chat 中间件
+	healthTests := []struct {
+		name string
+		path string
+	}{
+		{
+			name: "health",
+			path: "/health",
+		},
+		{
+			name: "ready",
+			path: "/ready",
+		},
+	}
+
+	for _, tt := range healthTests {
+		t.Run(tt.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			request := httptest.NewRequest(
+				http.MethodGet,
+				tt.path,
+				nil,
+			)
+
+			router.ServeHTTP(recorder, request)
+
+			if recorder.Code != http.StatusOK {
+				t.Fatalf(
+					"%s 应返回 200，实际返回 %d",
+					tt.path,
+					recorder.Code,
+				)
+			}
+
+			if middlewareCalls != 0 {
+				t.Fatalf(
+					"%s 不应执行 Chat 中间件，实际调用次数为 %d",
+					tt.path,
+					middlewareCalls,
+				)
+			}
+		})
+	}
+
+	// Chat 接口应该经过 Chat 中间件
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/v1/chat/completions",
+		nil,
+	)
+
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf(
+			"Chat 接口应被测试中间件拦截并返回 401，实际返回 %d",
+			recorder.Code,
+		)
+	}
+
+	if middlewareCalls != 1 {
+		t.Fatalf(
+			"Chat 中间件应执行一次，实际执行 %d 次",
+			middlewareCalls,
+		)
+	}
+}
+
 // 测试 404
 func TestNotFound(t *testing.T) {
 	// 1. 创建路由
@@ -128,8 +228,11 @@ func TestNotFound(t *testing.T) {
 
 	// 5. 检查状态码是否为 404
 	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("预期状态码 %d，实际为 %d",
-			http.StatusNotFound, recorder.Code)
+		t.Fatalf(
+			"预期状态码 %d，实际为 %d",
+			http.StatusNotFound,
+			recorder.Code,
+		)
 	}
 }
 
@@ -147,7 +250,10 @@ func TestMethodNotAllowed(t *testing.T) {
 
 	// 4. 检查状态码
 	if recorder.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("预期状态码 %d，实际为 %d",
-			http.StatusMethodNotAllowed, recorder.Code)
+		t.Fatalf(
+			"预期状态码 %d，实际为 %d",
+			http.StatusMethodNotAllowed,
+			recorder.Code,
+		)
 	}
 }
