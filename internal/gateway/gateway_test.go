@@ -520,3 +520,38 @@ func TestGatewayChatStreamTotalTimeout(t *testing.T) {
 		)
 	}
 }
+
+// 即使 Provider 没有遵守事件契约，Gateway 也应该补发异常终止事件
+func TestGatewayChatStreamUnexpectedEOF(t *testing.T) {
+	fake := &fakeProvider{
+		streamFunc: func(ctx context.Context, req llm.ChatRequest) (<-chan llm.StreamEvent, error) {
+			events := make(chan llm.StreamEvent, 1)
+			events <- llm.StreamEvent{Delta: "partial"}
+			close(events)
+			return events, nil
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	gw := newTestGateway(fake, 3)
+	events, err := gw.ChatStream(ctx, llm.ChatRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var gotCode llm.ErrorCode
+	for event := range events {
+		if event.Done {
+			t.Fatal("EOF 不应被转换为 Done")
+		}
+		if event.Err != nil {
+			gotCode, _ = llm.ErrorCodeOf(event.Err)
+		}
+	}
+	if gotCode != llm.ErrorCodeUpstreamError {
+		t.Fatalf("预期 upstream_error，实际为 %s", gotCode)
+	}
+	if fake.streamCallCount != 1 {
+		t.Fatal("流启动后不得重试")
+	}
+}

@@ -22,7 +22,7 @@ func TestClassifyHTTPError(t *testing.T) {
 		{name: "上游内部错误", status: http.StatusInternalServerError, wantCode: llm.ErrorCodeUpstreamError, retryable: true},
 		{name: "上游网关错误", status: http.StatusBadGateway, wantCode: llm.ErrorCodeUnavailable, retryable: true},
 		{name: "上游服务不可用", status: http.StatusServiceUnavailable, wantCode: llm.ErrorCodeUnavailable, retryable: true},
-		{name: "上游超时", status: http.StatusGatewayTimeout, wantCode: llm.ErrorCodeUnavailable, retryable: true},
+		{name: "上游超时", status: http.StatusGatewayTimeout, wantCode: llm.ErrorCodeTimeout, retryable: true},
 		{name: "未知状态", status: http.StatusTeapot, wantCode: llm.ErrorCodeUpstreamError},
 	}
 

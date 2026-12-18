@@ -133,8 +133,8 @@ func TestBreakerHalfOpenAllowsSingleProbe(t *testing.T) {
 	}
 }
 
-// 验证 429 限流会作为 Provider 健康故障计数
-func TestBreakerRateLimitedOpens(t *testing.T) {
+// 验证 429 限流不会作为 Provider 健康故障计数
+func TestBreakerRateLimitedDoesNotOpen(t *testing.T) {
 	provider := &probeProvider{}
 	provider.setError(llm.NewRetryableProviderError(
 		llm.ErrorCodeRateLimited,
@@ -152,7 +152,28 @@ func TestBreakerRateLimitedOpens(t *testing.T) {
 	)
 
 	_, _ = breaker.Chat(context.Background(), llm.ChatRequest{})
+	if state := getBreakerState(breaker); state != StateClosed {
+		t.Fatalf("429 不应打开熔断，实际状态为 %s", state)
+	}
+}
+
+// Provider 自身超时即使包装 DeadlineExceeded，也应计入健康故障
+func TestBreakerProviderTimeoutCountsButBudgetTimeoutDoesNot(t *testing.T) {
+	provider := &probeProvider{}
+	provider.setError(llm.NewRetryableProviderError(
+		llm.ErrorCodeTimeout, "Provider 单次超时", context.DeadlineExceeded,
+	))
+	breaker := newTestBreaker(provider, 1, time.Now)
+	_, _ = breaker.Chat(context.Background(), llm.ChatRequest{})
 	if state := getBreakerState(breaker); state != StateOpen {
-		t.Fatalf("429 达到阈值后应打开熔断，实际状态为 %s", state)
+		t.Fatalf("Provider 单次超时应计入熔断，实际为 %s", state)
+	}
+
+	breaker = newTestBreaker(provider, 1, time.Now)
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, _ = breaker.Chat(ctx, llm.ChatRequest{})
+	if state := getBreakerState(breaker); state != StateClosed {
+		t.Fatalf("外层总预算超时不应计入熔断，实际为 %s", state)
 	}
 }

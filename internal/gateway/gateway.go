@@ -180,7 +180,7 @@ func (g *Gateway) ChatStream(
 // forwardStream 将 Provider 的事件转发给 Gateway 的调用方
 /*
 负责管理流式请求的 Context 生命周期：
-1. Provider channel 正常关闭后结束转发
+1. Done 或 Err 是终止事件；没有终止事件就关闭 channel 属于异常
 2. 客户端取消请求后停止转发
 3. Gateway 总超时耗尽时，发送一个超时事件
 4. 转发结束后取消总 Context
@@ -241,15 +241,28 @@ func forwardStream(
 
 			case event, ok := <-source:
 				if !ok {
-					// Provider 已经关闭 channel
-					// 如果恰好是总超时导致关闭，补发超时事件
-					sendTimeoutEvent()
+					// 没有终止事件就关闭 channel，不能视为生成成功
+					if modelCtx.Err() != nil {
+						sendTimeoutEvent()
+					} else if parentCtx.Err() == nil {
+						select {
+						case output <- llm.StreamEvent{Err: llm.NewProviderError(
+							llm.ErrorCodeUpstreamError, "模型流式响应意外结束", nil,
+						)}:
+						case <-parentCtx.Done():
+						case <-modelCtx.Done():
+							sendTimeoutEvent()
+						}
+					}
 					return
 				}
 
 				// 将事件转发给 Handler
 				select {
 				case output <- event:
+					if event.Done || event.Err != nil {
+						return
+					}
 				case <-parentCtx.Done():
 					return
 				case <-modelCtx.Done():

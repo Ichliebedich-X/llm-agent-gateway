@@ -83,8 +83,8 @@ func (p *Provider) Chat(
 	}()
 
 	//1.为本次请求设置超过时间
-	ctx, cancle := context.WithTimeout(ctx, p.timeout)
-	defer cancle()
+	ctx, cancel := context.WithTimeout(ctx, p.timeout)
+	defer cancel()
 
 	//2.将内部请求转换成为上游 api 请求
 	upstreamReq := chatCompletionRequest{
@@ -166,6 +166,14 @@ func (p *Provider) Chat(
 	// 8. 解析上游响应
 	var upstreamResp chatCompletionResponse
 	if err := json.NewDecoder(httpResp.Body).Decode(&upstreamResp); err != nil {
+		// HTTP 响应头已收到，不代表响应体不会超时。
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			// 已开始读取模型结果，不自动重放请求，避免重复调用或计费。
+			return result, llm.NewProviderError(llm.ErrorCodeTimeout, "模型请求超时", err)
+		}
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return result, llm.NewProviderError(llm.ErrorCodeCanceled, "模型请求已取消", err)
+		}
 		return result, llm.NewProviderError(
 			llm.ErrorCodeUpstreamError,
 			"无法解析模型服务响应",
@@ -266,10 +274,13 @@ func classifyHTTPError(statusCode int, cause error) *llm.ProviderError {
 			cause,
 		)
 
+	case http.StatusGatewayTimeout:
+		// 上游明确返回 504，统一为超时，而不是不可用。
+		return llm.NewRetryableProviderError(llm.ErrorCodeTimeout, "模型服务请求超时", cause)
+
 	case http.StatusBadGateway,
-		http.StatusServiceUnavailable,
-		http.StatusGatewayTimeout:
-		//HTTP：502、503、504
+		http.StatusServiceUnavailable:
+		//HTTP：502、503
 		//Provider：unavailable
 		//Retryable：true重试
 		return llm.NewRetryableProviderError(

@@ -382,13 +382,15 @@ func classifyFailure(
 		return false, true
 	}
 
-	if errors.Is(err, context.Canceled) ||
-		errors.Is(err, context.DeadlineExceeded) {
-		return false, true
-	}
-
 	code, ok := llm.ErrorCodeOf(err)
 	if !ok {
+		// 外层仍有效时，裸 DeadlineExceeded 表示本次 Provider 调用超时
+		if errors.Is(err, context.DeadlineExceeded) {
+			return true, false
+		}
+		if errors.Is(err, context.Canceled) {
+			return false, true
+		}
 		// 未知错误不计入熔断，避免误判
 		return false, false
 	}
@@ -399,10 +401,8 @@ func classifyFailure(
 		llm.ErrorCodeUpstreamError:
 		return true, false
 
-	case llm.ErrorCodeRateLimited:
-		return true, false
-
-	case llm.ErrorCodeInvalidRequest,
+	case llm.ErrorCodeRateLimited,
+		llm.ErrorCodeInvalidRequest,
 		llm.ErrorCodeAuthentication,
 		llm.ErrorCodeCanceled:
 		return false, code == llm.ErrorCodeCanceled

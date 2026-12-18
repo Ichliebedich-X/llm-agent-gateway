@@ -365,3 +365,17 @@ func TestChatHandlerMethodNotAllowed(t *testing.T) {
 		t.Fatal("GET 请求不应调用 Gateway")
 	}
 }
+
+// 首个JSON对象不足1MiB，但额外空白使总请求体超限
+func TestChatHandlerTrailingWhitespaceTooLarge(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(
+		`{"model":"mock","messages":[{"role":"user","content":"hello"}],"max_tokens":16}`+
+			strings.Repeat(" ", maxRequestBodySize),
+	))
+	recorder := httptest.NewRecorder()
+	//校验失败前不会访问 Gateway，nil 在此仅用于隔离请求体校验
+	NewChatHandler(nil).ServeHTTP(recorder, req)
+	if recorder.Code != http.StatusRequestEntityTooLarge || !strings.Contains(recorder.Body.String(), "request_too_large") {
+		t.Fatalf("预期 413 request_too_large，实际为 %d %s", recorder.Code, recorder.Body.String())
+	}
+}

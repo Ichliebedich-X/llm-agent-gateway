@@ -24,7 +24,7 @@ func WithRequestID(logger *slog.Logger, next http.Handler) http.Handler {
 				"path", r.URL.Path,
 				"err", err,
 			)
-			http.Error(w, "生成请求标识失败", http.StatusInternalServerError)
+			writeMiddlewareError(w, http.StatusInternalServerError, "internal_error", "内部服务错误")
 			return
 		}
 

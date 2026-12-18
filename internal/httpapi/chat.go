@@ -221,6 +221,11 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 		// 确保请求 Body 中只有一个 JSON 对象
 		var extra any
 		if err := decoder.Decode(&extra); err != io.EOF {
+			var maxBytesErr *http.MaxBytesError
+			if errors.As(err, &maxBytesErr) {
+				writeError(w, http.StatusRequestEntityTooLarge, "request_too_large", "请求体过大")
+				return
+			}
 			writeError(w, http.StatusBadRequest,
 				"invalid_json",
 				"请求体只能包含一个 JSON 对象",

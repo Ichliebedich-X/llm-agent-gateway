@@ -31,6 +31,16 @@ paths:
                 $ref: '#/components/schemas/HealthResponse'
               example:
                 status: ok
+        "500":
+          description: 内部错误（例如生成请求 ID 失败）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: internal_error
+                  message: 内部服务错误
   /ready:
     get:
       tags:
@@ -48,6 +58,16 @@ paths:
                 $ref: '#/components/schemas/HealthResponse'
               example:
                 status: ok
+        "500":
+          description: 内部错误（例如生成请求 ID 失败）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: internal_error
+                  message: 内部服务错误
   /v1/chat/completions:
     post:
       tags:
@@ -104,6 +124,16 @@ paths:
               $ref: '#/components/headers/X-RateLimit-Remaining'
             X-RateLimit-Reset:
               $ref: '#/components/headers/X-RateLimit-Reset'
+            Cache-Control:
+              description: SSE 响应禁用缓存
+              schema:
+                type: string
+                example: no-cache
+            X-Accel-Buffering:
+              description: SSE 响应建议反向代理关闭缓冲
+              schema:
+                type: string
+                example: 'no'
           content:
             application/json:
               schema:
@@ -294,7 +324,7 @@ paths:
                       code: method_not_allowed
                       message: 仅允许 POST 请求
         "413":
-          description: 请求体超过 1 MiB，首次 JSON 解析触发大小限制
+          description: 请求体解析触发 1 MiB 大小限制
           headers:
             X-Request-ID:
               $ref: '#/components/headers/X-Request-ID'
@@ -455,7 +485,7 @@ paths:
                       code: rate_limiter_unavailable
                       message: 限流服务暂时不可用
         "504":
-          description: 模型调用超时或网关调用总预算超时（尚未开始 SSE 响应）
+          description: 模型调用超时、上游 HTTP 504 或网关调用总预算超时（尚未开始 SSE 响应）
           headers:
             X-Request-ID:
               $ref: '#/components/headers/X-Request-ID'
@@ -513,7 +543,7 @@ components:
           type: string
           example: mock
           minLength: 1
-          description: 模型名称。Mock 不访问真实模型；真实模型由服务端 Provider 配置决定。
+          description: 模型名称来自请求，服务端配置选择 Provider。真实 Provider 将模型名称传给上游；Mock 不访问真实模型。
         stream:
           type: boolean
           default: false
@@ -569,6 +599,10 @@ components:
           $ref: '#/components/schemas/Usage'
     Usage:
       type: object
+      description: 当前非流式用量字段固定返回；0 也可能表示 Mock 或上游未上报，不能据此推断实际用量。SSE 暂不向客户端输出用量事件。
+      required:
+        - input_tokens
+        - output_tokens
       properties:
         input_tokens:
           type: integer

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"mime"
 	"net/http"
 	"strings"
 	"time"
@@ -20,7 +21,7 @@ func (p *Provider) ChatStream(
 ) (result <-chan llm.StreamEvent, err error) {
 	start := time.Now()
 	defer func() {
-		logProviderResult(ctx, "chat_stream", req.Model, start, err)
+		logProviderResult(ctx, "chat_stream_init", req.Model, start, err)
 	}()
 	// 为本次流式请求设置超时时间
 	streamCtx, cancel := context.WithTimeout(ctx, p.timeout)
@@ -117,6 +118,14 @@ func (p *Provider) ChatStream(
 		return nil, upstreamErr
 	}
 
+	// 2xx 但没有返回 SSE 属于初始化失败，仍可以返回普通 JSON 错误
+	mediaType, _, parseErr := mime.ParseMediaType(httpResp.Header.Get("Content-Type"))
+	if parseErr != nil || mediaType != "text/event-stream" {
+		httpResp.Body.Close()
+		cancel()
+		return nil, llm.NewProviderError(llm.ErrorCodeUpstreamError, "模型服务未返回 SSE 响应", parseErr)
+	}
+
 	// 创建事件 channel
 	events := make(chan llm.StreamEvent)
 
@@ -134,7 +143,36 @@ func (p *Provider) ChatStream(
 			1024*1024,
 		)
 
-		done := false
+		// 终止错误通过外层 ctx 发送，而不是已经超时的 streamCtx
+		// 外层 Gateway 总预算仍有效时，调用者一定有机会收到单次超时
+		// 外层已取消则直接结束，由 Gateway 处理总超时或客户端取消
+		sendFailure := func(message string, cause error) {
+			if ctx.Err() != nil {
+				return
+			}
+			code := llm.ErrorCodeUpstreamError
+			if errors.Is(streamCtx.Err(), context.DeadlineExceeded) {
+				code = llm.ErrorCodeTimeout
+				message = "模型流式请求超时"
+				cause = streamCtx.Err()
+			} else if errors.Is(streamCtx.Err(), context.Canceled) {
+				code = llm.ErrorCodeCanceled
+				message = "模型流式请求已取消"
+				cause = streamCtx.Err()
+			}
+			sendStreamEvent(ctx, events, llm.StreamEvent{
+				Err: llm.NewProviderError(code, message, cause),
+			})
+		}
+
+		// 文本及用量事件仍受 Provider 单次超时约束。
+		sendData := func(event llm.StreamEvent) bool {
+			if streamCtx.Err() == nil && sendStreamEvent(streamCtx, events, event) {
+				return true
+			}
+			sendFailure("模型流式响应中断", streamCtx.Err())
+			return false
+		}
 
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
@@ -155,23 +193,19 @@ func (p *Provider) ChatStream(
 
 			// [DONE] 表示上游生成结束
 			if data == "[DONE]" {
-				sendStreamEvent(streamCtx, events, llm.StreamEvent{
-					Done: true,
-				})
-				done = true
+				sendData(llm.StreamEvent{Done: true})
 				return
 			}
 
 			// 将 SSE 数据解析成流式响应结构
 			var chunk chatCompletionChunk
 			if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-				sendStreamEvent(streamCtx, events, llm.StreamEvent{
-					Err: llm.NewProviderError(
-						llm.ErrorCodeUpstreamError,
-						"解析模型流式响应失败",
-						err,
-					),
-				})
+				sendFailure("解析模型流式响应失败", err)
+				return
+			}
+
+			if chunk.Error != nil {
+				sendFailure("模型流式响应返回错误对象", nil)
 				return
 			}
 
@@ -183,7 +217,7 @@ func (p *Provider) ChatStream(
 					TotalTokens:  chunk.Usage.TotalTokens,
 				}
 
-				if !sendStreamEvent(streamCtx, events, llm.StreamEvent{
+				if !sendData(llm.StreamEvent{
 					Usage: &usage,
 				}) {
 					return
@@ -196,7 +230,7 @@ func (p *Provider) ChatStream(
 					continue
 				}
 
-				if !sendStreamEvent(streamCtx, events, llm.StreamEvent{
+				if !sendData(llm.StreamEvent{
 					Delta: choice.Delta.Content,
 				}) {
 					return
@@ -204,50 +238,12 @@ func (p *Provider) ChatStream(
 			}
 		}
 
-		// Scanner 读取过程中发生错误
+		// Scanner 出错或者在没有 [DONE] 的情况下读到 EOF 都不是成功
 		if err := scanner.Err(); err != nil {
-			if errors.Is(streamCtx.Err(), context.DeadlineExceeded) {
-				sendStreamEvent(streamCtx, events, llm.StreamEvent{
-					Err: llm.NewProviderError(
-						llm.ErrorCodeTimeout,
-						"模型流式请求超时",
-						err,
-					),
-				})
-				return
-			}
-
-			if errors.Is(streamCtx.Err(), context.Canceled) {
-				sendStreamEvent(streamCtx, events, llm.StreamEvent{
-					Err: llm.NewProviderError(
-						llm.ErrorCodeCanceled,
-						"模型流式请求已取消",
-						err,
-					),
-				})
-				return
-			}
-
-			sendStreamEvent(streamCtx, events, llm.StreamEvent{
-				Err: llm.NewProviderError(
-					llm.ErrorCodeUpstreamError,
-					"读取模型流式响应失败",
-					err,
-				),
-			})
+			sendFailure("读取模型流式响应失败", err)
 			return
 		}
-
-		// 上游没有发送 [DONE] 就结束了响应
-		if !done && streamCtx.Err() == nil {
-			sendStreamEvent(streamCtx, events, llm.StreamEvent{
-				Err: llm.NewProviderError(
-					llm.ErrorCodeUpstreamError,
-					"模型流式响应意外结束",
-					nil,
-				),
-			})
-		}
+		sendFailure("模型流式响应意外结束", nil)
 	}()
 
 	return events, nil

@@ -25,7 +25,7 @@ go run ./scripts/loadtest `
   -url http://127.0.0.1:18090/v1/chat/completions `
   -concurrency 50 `
   -requests 5000 `
-  -api-key xxx-key
+  -api-key d14-key
 ```
 
 流式请求：
@@ -36,54 +36,75 @@ go run ./scripts/loadtest `
   -concurrency 10 `
   -requests 60 `
   -stream `
-  -api-key xxx-key
+  -api-key d14-key
 ```
 
-## 非流式响应结果
+## 测试结果
+
+测试对非流式校验 JSON 结构和 Content-Type；流式要求收到完整 done: [DONE]、没有 error 事件且正常读到 EOF。HTTP 200 不再单独代表请求成功。相同的成功样本用于两个延迟分位数。
+
+### 测试对比
+
+| 指标 | 非流式（5000 请求、50 并发） | 流式（60 请求、10 并发） |
+| --- | --- | --- |
+| duration | 131 ms | 3.624 s |
+| RPS | 38312.88 | 16.56 |
+| success / error | 5000 / 0 | 60 / 0 |
+| error_rate | 0.0000% | 0.0000% |
+| success_latency P50 / P95 / P99 | 1.0338 / 3.5013 / 5.7198 ms | 602.7925 / 609.6448 / 610.1565 ms |
+| response_header_latency P50 / P95 / P99 | 0.8753 / 3.293 / 5.2284 ms | 201.5983 / 208.8473 / 208.8473 ms |
+| HTTP 状态码计数 | 200: 5000 | 200: 60 |
+
+### 正常非流式原始输出
 
 ```text
 requests=5000 concurrency=50 stream=false
-duration=157ms rps=31787.99
+duration=131ms rps=38312.88
 success=5000 error=0 error_rate=0.0000%
-success_latency_p50=1.1094ms success_latency_p95=4.2669ms success_latency_p99=6.4774ms
-response_header_latency_p50=1.2695ms response_header_latency_p95=4.3198ms response_header_latency_p99=6.6268ms
+success_latency_p50=1.0338ms success_latency_p95=3.5013ms success_latency_p99=5.7198ms
+response_header_latency_p50=875.3µs response_header_latency_p95=3.293ms response_header_latency_p99=5.2284ms
 status_codes=map[200:5000]
 ```
 
-结论：
-
-- 本轮共发送 5000 个非流式请求，5000 个请求全部成功，HTTP 状态码均为 `200`。
-- 错误率为 `0.0000%`。
-- 吞吐量约为 `31,787.99 RPS`。
-- 成功请求完整响应耗时：P50 为 `1.1094ms`，P95 为 `4.2669ms`，P99 为 `6.4774ms`。
-- 收到 HTTP 响应头的耗时：P50 为 `1.2695ms`，P95 为 `4.3198ms`，P99 为 `6.6268ms`。
-
-## SSE 流式响应结果
+### 正常 SSE 原始输出
 
 ```text
 requests=60 concurrency=10 stream=true
-duration=3.615s rps=16.60
+duration=3.624s rps=16.56
 success=60 error=0 error_rate=0.0000%
-success_latency_p50=602.0917ms success_latency_p95=604.3198ms success_latency_p99=604.3198ms
-response_header_latency_p50=201.1928ms response_header_latency_p95=203.0998ms response_header_latency_p99=203.0998ms
+success_latency_p50=602.7925ms success_latency_p95=609.6448ms success_latency_p99=610.1565ms
+response_header_latency_p50=201.5983ms response_header_latency_p95=208.8473ms response_header_latency_p99=208.8473ms
 status_codes=map[200:60]
 ```
 
-结论与解释：
+两种模式均无失败请求，且同批成功样本的响应头耗时 P50/P95/P99 均不大于完整响应耗时对应分位数，计时逻辑符合预期。非流式此次测得约 3.83 万 RPS，SSE 的约 600 ms 完整耗时及约 200 ms 响应头耗时符合 Mock 分段输出节奏。
 
-- 本轮共发送 60 个 SSE 流式请求，60 个请求全部成功，HTTP 状态码均为 `200`。
-- 错误率为 `0.0000%`，吞吐量约为 `16.60 RPS`。
-- 成功请求完整响应耗时：P50 为 `602.0917ms`，P95/P99 均为 `604.3198ms`。
-- 收到 HTTP 响应头的耗时：P50 为 `201.1928ms`，P95 为 `203.0998ms`，P99 为 `203.0998ms`。
-- `success_latency_*` 统计完整响应耗时，流式请求需要等到 SSE 响应读取完成，因此包含整个流的传输时间。
-- `response_header_latency_*` 统计从发起请求到收到 HTTP 响应头的耗时，不等同于收到第一个 SSE 数据片段的时间。
-- Mock 流的响应耗时受模拟片段生成逻辑影响，不能据此推断真实模型推理延迟。
+## SSE 超时故障注入
 
-## 当前限制与结果解读
+将 Gateway 模型总超时缩短至 350 ms、并发数 2、请求数 6，验证已经提交响应头后的失败是否能被识别。
 
-- 压测客户端和服务端运行在同一台机器上，客户端会与服务端竞争 CPU、网络和调度资源；因此结果不等同于独立压测机环境下的服务端性能。
-- Mock Provider 不访问真实模型服务，测试结果主要用于观察 Gateway 自身请求处理、鉴权、中间件和流式转发链路的基础开销，不能代表 DeepSeek 等真实模型的推理延迟或真实服务吞吐量。
-- 本轮关闭 Redis 限流，结果不包含 Redis 限流链路带来的额外开销。
-- 非流式测试使用 50 并发、5000 个请求；SSE 测试使用 10 并发、60 个请求。两组测试参数不同，RPS 不宜直接作为同一负载条件下的横向比较。
-- 本报告记录的是本轮指定参数下的压测观测值，不代表系统的最大承载能力。若要评估容量，还需要逐步提高并发、观察延迟分位数、错误率和资源占用的变化。
- 
+```powershell
+go run ./scripts/loadtest -url http://127.0.0.1:18090/v1/chat/completions -concurrency 2 -requests 6 -stream -api-key d14-key
+```
+
+实际输出：
+
+```text
+requests=6 concurrency=2 stream=true
+duration=1.076s rps=5.57
+success=0 error=6 error_rate=100.0000%
+success_latency_p50=0s success_latency_p95=0s success_latency_p99=0s
+response_header_latency_p50=0s response_header_latency_p95=0s response_header_latency_p99=0s
+status_codes=map[200:6]
+error_reasons=map[响应校验失败: SSE error: provider_timeout:6]
+```
+
+| 验收项 | 实际结果 |
+| --- | --- |
+| HTTP 200 数量 | 6/6 |
+| 真正成功的流式请求 | 0/6 |
+| 流式失败数 | 6/6 |
+| 错误原因 | provider_timeout（6 次） |
+| 成功延迟分位数 | 无成功样本 |
+
+**结论：故障注入通过。** SSE 响应已经提交 HTTP 200 后不能再修改 HTTP 状态码，但服务端会通过流内 error 事件传递超时错误。测试能正确识别业务失败，不将 HTTP 200 误计为成功。这里 100% 错误率是故意注入故障后的预期结果，而非正常服务的错误率。6 个请求、2 并发、三批次约 350 ms，总耗时 1.076 s 也与预期相符。

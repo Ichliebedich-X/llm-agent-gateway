@@ -55,6 +55,11 @@ func handleChatStream(
 		return
 	}
 
+	if events == nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "内部服务错误")
+		return
+	}
+
 	// 流启动前尚未写入 HTTP 响应，因此可以正常返回 JSON 格式的错误及对应 429、502、503、504 等 HTTP 状态码
 	// 流启动后 HTTP 响应头已经发送，无法再修改状态码，只能通过 SSE error 事件告诉客户端发生了什么错误
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -70,8 +75,15 @@ func handleChatStream(
 			return
 
 		case event, ok := <-events:
-			// Provider 关闭 channel，说明不会再产生事件
+			// 没有 Done/Err 就关闭 channel 是异常结束，而非正常完成
+			// 客户端已断开时不再尝试写入
 			if !ok {
+				if r.Context().Err() == nil {
+					_ = writeSSEEvent(w, controller, "error", map[string]string{
+						"code":    "provider_error",
+						"message": "模型服务返回异常",
+					})
+				}
 				return
 			}
 

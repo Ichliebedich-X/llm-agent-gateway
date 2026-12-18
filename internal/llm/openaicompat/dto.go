@@ -37,6 +37,7 @@ type chatUsage struct {
 
 // chatCompletionChunk 表示上游 SSE 流式响应中的一块流式数据
 type chatCompletionChunk struct {
+	Error   *struct{}         `json:"error,omitempty"` // 上游错误对象，存在时不得视为正常增量
 	ID      string            `json:"id"`
 	Model   string            `json:"model"`
 	Choices []chatChunkChoice `json:"choices"`

@@ -245,3 +245,17 @@ func TestHandleChatStreamCanceled(t *testing.T) {
 		t.Fatal("请求取消后 Handler 未停止")
 	}
 }
+
+func TestHandleChatStreamUnexpectedEOF(t *testing.T) {
+	events := make(chan llm.StreamEvent, 1)
+	events <- llm.StreamEvent{Delta: "partial"}
+	close(events)
+	recorder := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	handleChatStream(recorder, req, &fakeStreamGateway{events: events}, llm.ChatRequest{})
+	body := recorder.Body.String()
+	if recorder.Code != http.StatusOK || !strings.Contains(body, "event: error") ||
+		!strings.Contains(body, `"code":"provider_error"`) || strings.Contains(body, "[DONE]") {
+		t.Fatalf("异常结束应返回 SSE error，不是 done: %d %s", recorder.Code, body)
+	}
+}

@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
-	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -58,6 +58,9 @@ func main() {
 	client := &http.Client{
 		Timeout:   30 * time.Second,
 		Transport: transport,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
 
 	jobs := make(chan struct{}, *requests)
@@ -99,7 +102,7 @@ func main() {
 				}
 
 				headerLatency := time.Since(requestStart)
-				_, readErr := io.Copy(io.Discard, resp.Body)
+				readErr := validateResponse(resp, *stream)
 				closeErr := resp.Body.Close()
 
 				if readErr != nil {
@@ -107,7 +110,7 @@ func main() {
 						latency:               time.Since(requestStart),
 						responseHeaderLatency: headerLatency,
 						status:                resp.StatusCode,
-						err:                   fmt.Errorf("读取响应体失败: %w", readErr),
+						err:                   fmt.Errorf("响应校验失败: %w", readErr),
 					}
 					continue
 				}
@@ -169,12 +172,8 @@ func main() {
 
 		successCount++
 		successLatencies = append(successLatencies, result.latency)
-		if result.responseHeaderLatency > 0 {
-			responseHeaderLatencies = append(
-				responseHeaderLatencies,
-				result.responseHeaderLatency,
-			)
-		}
+		// 两组分位数必须基于同一批成功请求
+		responseHeaderLatencies = append(responseHeaderLatencies, result.responseHeaderLatency)
 	}
 
 	elapsed := time.Since(start)
@@ -234,7 +233,7 @@ func percentile(values []time.Duration, ratio float64) time.Duration {
 		return values[len(values)-1]
 	}
 
-	index := int(float64(len(values))*ratio+0.999999999) - 1
+	index := int(math.Ceil(float64(len(values))*ratio)) - 1
 	if index < 0 {
 		index = 0
 	}
