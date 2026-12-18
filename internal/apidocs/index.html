@@ -1,24 +1,190 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LLM Agent Gateway API</title>
-  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Gateway · 接口调试台</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6fa;--panel:#fff;--ink:#18283b;--muted:#5c6c80;--line:#dde4ed;--blue:#2159c8;--green:#08735d;--red:#b12b36;--radius:14px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}button,input,select,textarea{font:inherit}button,a,input,select,textarea{outline-offset:3px}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}header{background:#14283e;color:white;border-bottom:1px solid #30455c}.top{max-width:1280px;min-height:66px;margin:auto;padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:18px}.brand{display:flex;align-items:center;gap:12px;font-weight:700;font-size:17px}.mark{display:grid;place-items:center;width:36px;height:36px;background:#dbe9ff;color:#163d82;border-radius:9px;font:700 16px monospace}.top nav{display:flex;gap:18px;flex-wrap:wrap}.top a{color:#e2ecff;font-size:13px}.top a.current{font-weight:700;text-decoration:underline;text-underline-offset:7px}main{max-width:1280px;margin:auto;padding:32px 28px 48px}h1,h2,h3,p{margin:0}h1{font-size:30px;letter-spacing:-.6px;line-height:1.25}h2{font-size:18px}h3{font-size:14px}.intro{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:23px}.intro p{margin-top:7px;color:var(--muted)}.origin{border:1px solid var(--line);background:white;border-radius:9px;padding:7px 12px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}.guide{background:#eaf1ff;border:1px solid #c9d8f5;border-radius:var(--radius);padding:14px 17px;margin-bottom:18px;color:#294569}.guide summary{cursor:pointer;font-weight:700;color:#204b96}.guide p{margin:8px 0}.guide pre{margin:10px 0 0}.grid{display:grid;grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);gap:18px;align-items:start}.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 2px 5px #1a2b4210;overflow:hidden}.panel-head{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}.panel-body{padding:19px 20px}.section{margin-bottom:17px}.field{display:block;font-weight:650;margin-bottom:6px}.hint{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.55}.row{display:flex;gap:10px;align-items:center}.row>*{min-width:0}.split{display:grid;grid-template-columns:1fr 1fr;gap:12px}.control{width:100%;background:#fff;border:1px solid #cbd6e4;border-radius:8px;padding:9px 11px;color:var(--ink);min-height:41px}.control:focus{border-color:var(--blue)}textarea.control{resize:vertical;min-height:86px}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}.mode{display:flex;gap:5px;background:#edf1f7;border-radius:9px;padding:4px}.mode button{flex:1;padding:9px;border:0;background:none;color:var(--muted);border-radius:7px;font-weight:650}.mode button[aria-pressed=true]{background:white;color:var(--blue);box-shadow:0 1px 4px #18283b18}.endpoint{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere;font-size:13px}.method{background:#e3f2ed;color:#08634a;padding:3px 8px;border-radius:5px;font:700 12px monospace}.expect{background:#f1f5fa;border-left:3px solid #7c9bdd;border-radius:4px;padding:10px 12px;font-size:13px;line-height:1.6;margin:9px 0 0}.btn{padding:9px 14px;border:1px solid #cbd6e4;border-radius:8px;background:#fff;color:var(--ink);font-weight:650;white-space:nowrap}.btn:hover:not(:disabled){background:#edf3fc}.primary{background:var(--blue);border-color:var(--blue);color:white}.primary:hover:not(:disabled){background:#1947a3}.send{flex:1;min-height:44px}.quiet{color:var(--muted);font-size:12px}.details{border-top:1px solid var(--line);padding:12px 0;margin-top:7px}.details summary{cursor:pointer;font-weight:650;color:var(--blue)}pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;background:#f4f6fa;border:1px solid var(--line);padding:12px;border-radius:8px;max-height:360px;overflow:auto}.code{background:#17283c;color:#e8f1ff;border-color:#17283c;min-height:94px}.metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}.metric{border:1px solid var(--line);border-radius:9px;padding:11px 10px;min-width:0}.metric small{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}.metric strong{font-size:19px;line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.result{border-radius:8px;background:#eef2f7;color:#42546b;padding:11px 13px;margin-bottom:15px;font-weight:650;overflow-wrap:anywhere}.result.good{color:var(--green);background:#e6f5ee}.result.bad{color:var(--red);background:#fdecf0}.result.wait{color:#8a5800;background:#fff3d9}.response-heading{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:8px}.text-output{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:8px;padding:13px;min-height:112px;max-height:320px;overflow:auto;font-size:15px}.tabbar{display:flex;gap:5px;border-bottom:1px solid var(--line);margin:18px 0 10px;flex-wrap:wrap}.tabbar button{padding:8px 10px;border:0;border-bottom:2px solid transparent;background:white;color:var(--muted);font-weight:600}.tabbar button[aria-selected=true]{border-color:var(--blue);color:var(--blue)}#events{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto}#events li{display:grid;grid-template-columns:70px 1fr;gap:12px;border-bottom:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}#events li b{font:600 12px monospace;color:var(--blue)}#events li span{white-space:pre-wrap;font:12px/1.55 monospace}.contract{margin-top:18px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}th{background:#f4f6fa;color:var(--muted);font-size:12px}td,th{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{font:700 13px monospace;white-space:nowrap}td code{font-size:12px;overflow-wrap:anywhere}.contract .panel-body{padding:0}.request-id{margin:-6px 0 14px;overflow-wrap:anywhere}.foot{color:var(--muted);font-size:12px;margin-top:14px}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}[hidden]{display:none!important}@media(max-width:800px){main{padding:22px 15px}.top{padding:12px 15px}.grid{grid-template-columns:1fr}.intro{align-items:flex-start;flex-direction:column}.top{align-items:flex-start;flex-direction:column}.panel-body{padding:16px}.panel-head{padding:15px 16px}}@media(max-width:390px){.split,.metric-grid{grid-template-columns:1fr}.row{flex-wrap:wrap}}
+</style>
 </head>
 <body>
-  <div id="swagger-ui"></div>
-  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-  <script>
-    window.onload = function () {
-      window.ui = SwaggerUIBundle({
-        url: "openapi.yaml",
-        dom_id: "#swagger-ui",
-        deepLinking: true,
-        presets: [SwaggerUIBundle.presets.apis],
-        layout: "BaseLayout"
-      });
-    };
-  </script>
+<header><div class="top"><div class="brand"><span class="mark" aria-hidden="true">&gt;_</span> LLM Agent Gateway</div><nav aria-label="页面导航"><a href="./" class="current" aria-current="page">接口调试</a><a href="reference" target="_blank" rel="noopener noreferrer">Swagger 接口文档 ↗</a><a href="openapi.yaml" target="_blank" rel="noopener noreferrer">OpenAPI YAML ↗</a></nav></div></header>
+<main>
+<div class="intro"><div><h1>接口调试台</h1><p>选择测试场景，填写 Gateway 密钥，发送真实请求并观察结果。</p></div><div class="origin">服务地址 <strong id="origin">—</strong></div></div>
+<details class="guide"><summary>第一次使用？本地 Mock 环境启动步骤</summary><p>在项目根目录打开 PowerShell，执行以下命令（仅本地测试；不调用真实模型）。若服务已启动，直接使用当前服务配置的客户端密钥即可。下面环境变量仅影响当前终端。</p><pre id="setup">$env:HTTP_ADDR = "127.0.0.1:8080"
+$env:MODEL_PROVIDER = "mock"
+$env:GATEWAY_API_KEY = "d14-key"
+$env:RATE_LIMIT_ENABLED = "false"
+$env:BREAKER_ENABLED = "false"
+$env:RETRY_MAX_ATTEMPTS = "1"
+$env:MODEL_TIMEOUT = "60s"
+go run ./cmd/server</pre><p>打开 http://127.0.0.1:8080/swagger/，密钥填 d14-key。真实 Provider 会产生调用费用，请先确认服务使用 Mock。</p></details>
+<div class="grid">
+<section class="panel" aria-labelledby="reqTitle"><div class="panel-head"><h2 id="reqTitle">请求配置</h2><div class="endpoint"><span id="method" class="method">POST</span><code id="path">/v1/chat/completions</code></div></div>
+<div class="panel-body">
+<div class="section"><label class="field" for="scenario">测试场景</label><select id="scenario" class="control">
+<optgroup label="正常调用"><option value="chat">聊天请求</option><option value="health">存活检查 · 200</option><option value="ready">就绪检查 · 200</option></optgroup>
+<optgroup label="常见错误"><option value="auth">缺少密钥 · 401</option><option value="badkey">错误密钥 · 401</option><option value="invalid">空消息列表 · 400</option><option value="tokens">Token 上限非法 · 400</option><option value="role">消息角色非法 · 400</option><option value="json">不合法 JSON · 400</option><option value="method">错误请求方法 · 405</option><option value="large">请求体过大 · 413</option><option value="limit">触发网关限流 · 429</option></optgroup>
+<optgroup label="流式与依赖故障"><option value="timeout">SSE 中途超时 · error 事件</option><option value="redis">Redis 故障 · 503</option></optgroup></select><div id="expect" class="expect"></div></div>
+<div id="keyFields" class="section"><label class="field" for="apiKey">Gateway API Key</label><div class="row"><input class="control" id="apiKey" type="password" placeholder="例如 d14-key" autocomplete="off" spellcheck="false"><button type="button" id="showKey" class="btn">显示</button></div><p class="hint">填写服务端 GATEWAY_API_KEY，不是模型供应商密钥。仅本页内存使用，不自动保存。</p></div>
+<div id="chatFields">
+<div class="section"><span class="field">响应方式</span><div class="mode" role="group" aria-label="响应方式"><button type="button" id="normalMode" aria-pressed="true">非流式 · JSON</button><button type="button" id="streamMode" aria-pressed="false">流式 · SSE</button></div><p class="hint" id="modeHint">返回完整结果后一次显示。</p></div>
+<div class="split section"><div><label class="field" for="model">模型名称</label><input class="control" id="model" value="mock" spellcheck="false"><p class="hint">Mock 测试填 mock。</p></div><div><label class="field" for="tokens">最大输出 Token</label><input class="control" id="tokens" type="number" min="1" max="4096" value="128"><p class="hint">限制生成文本的长度，范围 1–4096。</p></div></div>
+<div class="section"><label class="field" for="message">发送给模型的消息</label><textarea class="control" id="message">你好，请介绍一下自己。</textarea><p class="hint">默认角色为 user。多轮消息、其他角色可在下方编辑 JSON。</p></div>
+<details class="details" id="advanced"><summary>高级：查看 / 编辑请求 JSON</summary><label class="row hint"><input type="checkbox" id="useRaw">使用自定义 JSON（覆盖上面的表单）</label><textarea id="raw" class="control mono" rows="9" readonly spellcheck="false" aria-label="请求 JSON"></textarea><p class="hint" id="rawHint">请求 Content-Type 为 application/json。</p></details>
+</div>
+<div id="limitFields" class="section" hidden><label class="field" for="attempts">最多连续请求次数</label><input id="attempts" class="control" type="number" min="1" max="20" value="5"><p class="hint">仅在专用 Mock 测试环境使用；串行发送，遇到 429 即停止。建议服务端 RATE_LIMIT_REQUESTS=3、RATE_LIMIT_WINDOW=1m。</p></div>
+<div class="row"><button id="send" class="btn primary send" type="button">发送请求</button><button id="stop" class="btn" type="button" disabled>取消</button></div>
+<p class="foot">使用当前页面的同源 API；不模拟服务端成功或失败。测试前确认 Redis 限流配置。</p></div></section>
+<section class="panel" aria-labelledby="resTitle"><div class="panel-head"><h2 id="resTitle">实际响应</h2><button id="clear" class="btn" type="button">清空</button></div><div class="panel-body">
+<div id="verdict" class="result" role="status" aria-live="polite">等待发送请求</div>
+<div class="metric-grid"><div class="metric"><small>HTTP 状态</small><strong id="status">—</strong></div><div class="metric"><small>响应头耗时</small><strong id="headerTime">—</strong></div><div class="metric"><small>完整响应耗时</small><strong id="totalTime">—</strong></div></div>
+<p class="hint request-id">请求追踪 ID：<code id="requestId">—</code></p><div class="response-heading"><h3>模型输出 / 错误说明</h3><span id="format" class="quiet">—</span></div>
+<div id="output" class="text-output">这里会显示模型回复、SSE 实时文本或错误原因。</div>
+<div class="tabbar" role="tablist" aria-label="响应详情"><button id="tabRaw" role="tab" aria-selected="true" aria-controls="rawPane">响应原文</button><button id="tabEvents" role="tab" aria-selected="false" aria-controls="eventsPane">SSE / 请求记录</button><button id="tabHeaders" role="tab" aria-selected="false" aria-controls="headersPane">响应头</button></div>
+<div id="rawPane" role="tabpanel" aria-labelledby="tabRaw"><div class="response-heading"><span class="quiet">服务端返回内容（JSON 已格式化；最多展示 262144 字符）</span><button id="copy" class="btn" type="button">复制</button></div><pre class="code" id="responseRaw">尚无响应</pre></div>
+<div id="eventsPane" role="tabpanel" aria-labelledby="tabEvents" hidden><ul id="events"><li><span class="quiet">流事件及连续请求状态会显示在这里。</span></li></ul></div>
+<div id="headersPane" role="tabpanel" aria-labelledby="tabHeaders" hidden><pre id="headers">尚无响应头</pre><p class="hint">X-Request-ID 用于追踪日志；X-RateLimit-* 仅在限流器成功判断时出现，Reset 为剩余秒数。Retry-After 仅网关限流保证返回。</p></div>
+</div></section>
+</div>
+<section class="panel contract"><div class="panel-head"><h2>响应速查</h2><a href="reference" target="_blank" rel="noopener noreferrer">完整 Schema 与示例 ↗</a></div><div class="panel-body table-wrap"><table><thead><tr><th>HTTP</th><th>业务错误码 / 事件</th><th>含义</th></tr></thead><tbody>
+<tr><td>200</td><td><code>JSON</code> 或 <code>message / done / error</code></td><td>普通成功或 SSE 已开始。SSE 必须收到 done: [DONE] 且无 error 才算完成。</td></tr>
+<tr><td>400</td><td><code>invalid_json</code> / <code>invalid_request</code></td><td>JSON 解析、参数或上游请求错误</td></tr>
+<tr><td>401</td><td><code>invalid_api_key</code></td><td>客户端密钥缺失或不正确</td></tr>
+<tr><td>405 / 413</td><td><code>method_not_allowed</code> / <code>request_too_large</code></td><td>非 POST / 请求体超限</td></tr>
+<tr><td>429</td><td><code>rate_limited</code> / <code>provider_rate_limited</code></td><td>网关自身限流 / 上游模型限流</td></tr>
+<tr><td>500 / 501</td><td><code>internal_error</code> / <code>stream_not_supported</code></td><td>内部故障 / Gateway 不支持流式接口（仅流式）</td></tr>
+<tr><td>502</td><td><code>provider_error</code></td><td>上游服务返回异常</td></tr>
+<tr><td>503</td><td><code>provider_authentication_failed</code> / <code>provider_unavailable</code> / <code>circuit_open</code> / <code>rate_limiter_unavailable</code></td><td>上游认证失败、不可用、熔断或限流依赖故障</td></tr>
+<tr><td>504</td><td><code>provider_timeout</code></td><td>流开始前的模型调用超时；流开始后通过 SSE error 传递</td></tr>
+</tbody></table></div></section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const LIMIT = 262144;
+const scenarios = {
+ chat: {method:"POST",path:"/v1/chat/completions",status:200,desc:"正常调用：选择非流式或流式。流式必须收到 done 事件才视为通过。"},
+ health:{method:"GET",path:"/health",status:200,desc:"无需 API Key，只检查 HTTP 服务是否存活。"},
+ ready:{method:"GET",path:"/ready",status:200,desc:"无需 API Key。目前仅返回静态 ok，不证明 Redis 或模型可用。"},
+ auth:{method:"POST",status:401,code:"invalid_api_key",desc:"自动省略 X-API-Key，预期 401。"},
+ badkey:{method:"POST",status:401,code:"invalid_api_key",desc:"发送填写的错误 Gateway API Key（请勿填写真实正确密钥），预期 401。"},
+ tokens:{method:"POST",status:400,code:"invalid_request",desc:"自动提交 max_tokens=4097，验证生成长度上限。"},
+ role:{method:"POST",status:400,code:"invalid_request",desc:"自动提交不支持的 role，验证消息角色校验。"},
+ invalid:{method:"POST",status:400,code:"invalid_request",desc:"自动提交空 messages，预期 400。需正确密钥且未触发限流。"},
+ json:{method:"POST",status:400,code:"invalid_json",desc:"自动提交损坏的 JSON，预期 400。需正确密钥且未触发限流。"},
+ method:{method:"GET",status:405,code:"method_not_allowed",desc:"对聊天路径发送 GET。认证和限流先执行，需正确密钥且未超限。"},
+ large:{method:"POST",status:413,code:"request_too_large",desc:"自动生成超过 1 MiB 的合法 JSON，验证请求体大小限制。"},
+ limit:{method:"POST",status:429,code:"rate_limited",desc:"需先启动 Redis，并设置 RATE_LIMIT_ENABLED=true、RATE_LIMIT_REQUESTS=3、RATE_LIMIT_WINDOW=1m 后重启 Gateway。仅限 Mock 测试。"},
+ timeout:{method:"POST",status:200,code:"provider_timeout",streamError:true,desc:"Mock：先设 MODEL_TIMEOUT=350ms、RATE_LIMIT_ENABLED=false 并重启服务。预期收到 HTTP 200、部分文本及 SSE error，而不是 504。测完恢复 60s。"},
+ redis:{method:"POST",status:503,code:"rate_limiter_unavailable",desc:"本地测试：设置 RATE_LIMIT_ENABLED=true、RATE_LIMIT_FAIL_OPEN=false、REDIS_ADDR=127.0.0.1:6399（确认端口无服务）后重启。测完恢复原地址。"}
+};
+let stream=false,active=null,rawText="",eventCount=0,truncated=false,busy=false;
+$("origin").textContent=location.origin;
+function scenario(){return scenarios[$("scenario").value]}
+function modeAllowed(){return $("scenario").value==="chat"}
+function formBody(){return {model:$("model").value,stream,max_tokens:Number($("tokens").value),messages:[{role:"user",content:$("message").value}]}}
+function refreshRaw(){if(!$("useRaw").checked)$("raw").value=JSON.stringify(formBody(),null,2)}
+function setMode(value){stream=value;$("normalMode").setAttribute("aria-pressed",String(!stream));$("streamMode").setAttribute("aria-pressed",String(stream));$("modeHint").textContent=stream?"逐段接收文本；done 表示完成，error 表示失败。":"返回完整结果后一次显示。";refreshRaw()}
+function updateScenario(){const name=$("scenario").value,s=scenario();$("method").textContent=s.method;$("path").textContent=s.path||"/v1/chat/completions";$("expect").textContent="预期 "+s.status+(s.code?" · "+s.code:"")+"。"+s.desc;$("keyFields").hidden=name==="auth"||name==="health"||name==="ready";$("chatFields").hidden=!modeAllowed();$("limitFields").hidden=name!=="limit";$("useRaw").checked=false;$("raw").readOnly=true;setMode(name==="timeout");$("send").textContent=name==="limit"?"开始限流测试":"发送请求";}
+$("scenario").addEventListener("change",updateScenario);
+$("normalMode").onclick=()=>setMode(false);$("streamMode").onclick=()=>setMode(true);
+for(const id of ["model","tokens","message"])$(id).addEventListener("input",refreshRaw);
+$("useRaw").onchange=()=>{$("raw").readOnly=!$("useRaw").checked;refreshRaw();if($("useRaw").checked)$("raw").focus()};
+$("showKey").onclick=()=>{const show=$("apiKey").type==="password";$("apiKey").type=show?"text":"password";$("showKey").textContent=show?"隐藏":"显示"};
+function selectTab(id){for(const [tab,pane] of [["tabRaw","rawPane"],["tabEvents","eventsPane"],["tabHeaders","headersPane"]]){$(tab).setAttribute("aria-selected",String(tab===id));$(pane).hidden=tab!==id;}}
+for(const tab of ["tabRaw","tabEvents","tabHeaders"])$(tab).onclick=()=>selectTab(tab);
+function verdict(text,kind=""){$("verdict").textContent=text;$("verdict").className="result "+kind;}
+function reset(clearEvents=true){rawText="";truncated=false;$("responseRaw").textContent="尚无响应";$("output").textContent="";$("headers").textContent="尚无响应头";for(const id of ["status","headerTime","totalTime","format","requestId"])$(id).textContent="—";if(clearEvents){$("events").replaceChildren();eventCount=0;}}
+function appendRaw(text){if(truncated)return;const remain=LIMIT-rawText.length;rawText+=text.slice(0,Math.max(0,remain));if(text.length>remain){truncated=true;rawText+="\n…（展示已截断）";}$("responseRaw").textContent=rawText;}
+function record(name,text){if(eventCount++>=500)return;const li=document.createElement("li"),b=document.createElement("b"),span=document.createElement("span");b.textContent=name;span.textContent=text;li.append(b,span);$("events").append(li);}
+function addOutput(s){const el=$("output");if(el.textContent.length<LIMIT)el.textContent+=(s.slice(0,LIMIT-el.textContent.length));}
+function setBusy(value){busy=value;for(const id of ["scenario","apiKey","showKey","normalMode","streamMode","model","tokens","message","raw","useRaw","attempts","send","clear"])$(id).disabled=value;$("stop").disabled=!value;}
+$("clear").onclick=()=>{reset();verdict("等待发送请求");$("output").textContent="这里会显示模型回复、SSE 实时文本或错误原因。"};
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(rawText);$("copy").textContent="已复制"}catch{$("copy").textContent="请手动复制"}setTimeout(()=>$("copy").textContent="复制",1500)};
+$("stop").onclick=()=>active?.abort();
+function build(name){
+ const s=scenarios[name]; let body, wantsStream=false;
+ if(s.method==="POST"){
+  let b=formBody();
+  if(name!=="chat")b={model:"mock",stream:name==="timeout",max_tokens:128,messages:[{role:"user",content:"你好"}]};
+  if(name==="invalid")b.messages=[];
+  if(name==="tokens")b.max_tokens=4097;
+  if(name==="role")b.messages[0].role="unknown";
+  if(name==="large")b.messages[0].content="a".repeat(1048577);
+  wantsStream=b.stream;
+  if(name==="chat"&&$("useRaw").checked){body=$("raw").value;try{wantsStream=JSON.parse(body)?.stream===true}catch{wantsStream=false}}
+  else body=name==="json"?'{"model":':JSON.stringify(b);
+ }
+ const headers={Accept:wantsStream?"text/event-stream, application/json":"application/json"};
+ if(s.method==="POST")headers["Content-Type"]="application/json";
+ if(!["auth","health","ready"].includes(name))headers["X-API-Key"]=$("apiKey").value;
+ return {path:s.path||"/v1/chat/completions",method:s.method,headers,body,wantsStream};
+}
+async function readSSE(response,signal){
+ const reader=response.body?.getReader();if(!reader)throw Error("浏览器未提供可读取的 SSE 响应流");
+ const decoder=new TextDecoder();let lineBuf="",eventName="",data=[],done=false,err=null,sawInvalid=false;
+ const dispatch=()=>{if(!data.length){eventName="";return}const name=eventName||"message",value=data.join("\n");eventName="";data=[];record(name,value);
+ if(done||err)sawInvalid=true;
+ if(name==="message"){try{const v=JSON.parse(value);if(typeof v.delta!=="string")throw Error();addOutput(v.delta)}catch{sawInvalid=true}}
+ else if(name==="done"){if(value==="[DONE]")done=true;else sawInvalid=true}
+ else if(name==="error"){try{err=JSON.parse(value);if(typeof err?.code!=="string")throw Error()}catch{err={code:"invalid_sse_error",message:"无法解析 SSE 错误事件"}}addOutput("\n错误："+(err.message||err.code));}
+ else sawInvalid=true;
+ };
+ function consume(chunk,final=false){
+   lineBuf+=chunk;let i=0;
+   for(let j=0;j<lineBuf.length;j++){const c=lineBuf[j];if(c!=="\n"&&c!=="\r")continue;if(c==="\r"&&j===lineBuf.length-1&&!final)break;const line=lineBuf.slice(i,j);if(c==="\r"&&lineBuf[j+1]==="\n")j++;i=j+1;
+   if(line===""){dispatch();continue}if(line.startsWith(":"))continue;const pos=line.indexOf(":");const field=pos<0?line:line.slice(0,pos);let v=pos<0?"":line.slice(pos+1);if(v.startsWith(" "))v=v.slice(1);if(field==="event")eventName=v;else if(field==="data")data.push(v);}
+   lineBuf=lineBuf.slice(i);if(lineBuf.length>LIMIT||data.reduce((n,v)=>n+v.length,0)>LIMIT)throw Error("SSE 单个事件超过调试台展示限制");
+ }
+ try{while(true){if(signal.aborted)throw new DOMException("Canceled","AbortError");const chunk=await reader.read();if(chunk.done){const tail=decoder.decode();appendRaw(tail);consume(tail,true);break}const text=decoder.decode(chunk.value,{stream:true});appendRaw(text);consume(text);}}
+ finally{reader.releaseLock()}
+ return {done,error:err,invalid:sawInvalid};
+}
+async function once(req,signal){
+ const start=performance.now();let response;
+ try{
+ response=await fetch(req.path,{method:req.method,headers:req.headers,body:req.body,signal,cache:"no-store",redirect:"error"});
+ $("status").textContent=response.status;$("headerTime").textContent=(performance.now()-start).toFixed(1)+" ms";
+ $("requestId").textContent=response.headers.get("x-request-id")||"—";
+ $("headers").textContent=Array.from(response.headers.entries()).map(([k,v])=>k+": "+v).join("\n");
+ const type=(response.headers.get("content-type")||"").toLowerCase();$("format").textContent=type.split(";")[0]||"未知类型";
+ if(type.includes("text/event-stream")){selectTab("tabEvents");const sse=await readSSE(response,signal);return {status:response.status,sse,code:sse.error?.code,type};}
+ const reader=response.body?.getReader(),decoder=new TextDecoder();let text="",exceeded=false;
+ if(reader){try{while(true){const chunk=await reader.read();if(chunk.done)break;const part=decoder.decode(chunk.value,{stream:true});if(text.length+part.length>LIMIT)exceeded=true;text=(text+part).slice(0,LIMIT);}const tail=decoder.decode();if(text.length+tail.length>LIMIT)exceeded=true;text=(text+tail).slice(0,LIMIT);}finally{reader.releaseLock();}}
+ let parsed;try{parsed=JSON.parse(text)}catch{}
+ appendRaw((parsed?JSON.stringify(parsed,null,2):text)+(exceeded?"\n…（展示已截断）":""));
+ if(parsed?.error){addOutput((parsed.error.code||"error")+"\n"+(parsed.error.message||""))}
+ else if(typeof parsed?.content==="string"){addOutput(parsed.content);if(parsed.usage)addOutput("\n\nToken 用量：输入 "+(parsed.usage.input_tokens??"—")+" / 输出 "+(parsed.usage.output_tokens??"—"))}
+ else addOutput(parsed?.status==="ok"?"服务返回 status: ok":text||"空响应");
+ return {status:response.status,code:parsed?.error?.code,type,parsed,exceeded};
+ }finally{$("totalTime").textContent=(performance.now()-start).toFixed(1)+" ms";}
+}
+function report(s,result,request){
+ if(result.status!==s.status){verdict("未通过预期：HTTP "+result.status+(result.code?" · "+result.code:"")+"；预期 "+s.status,"bad");return}
+ if(s.streamError){if(result.sse?.error?.code===s.code&&!result.sse.done&&!result.sse.invalid)verdict("通过：HTTP 200，收到预期 SSE error · "+s.code,"good");else verdict("未通过预期：没有收到指定 SSE 错误事件。请检查超时配置。","bad");return}
+ if(s.code){if(result.code===s.code&&!result.sse)verdict("通过：HTTP "+s.status+" · "+s.code+"（预期错误）","good");else verdict("未通过预期：实际业务错误码 "+(result.code||"无"),"bad");return}
+ if(result.status===200){
+  if(request.wantsStream){if(result.sse?.done&&!result.sse.error&&!result.sse.invalid)verdict("通过：SSE 正常结束，收到 [DONE]","good");else verdict("未完成：流错误、格式异常或未收到 [DONE]，HTTP 200 不代表成功。","bad")}
+  else if(!result.sse&&(request.path==="/health"||request.path==="/ready"?result.parsed?.status==="ok":typeof result.parsed?.content==="string"&&typeof result.parsed?.model==="string"&&typeof result.parsed?.provider==="string"&&Number.isInteger(result.parsed?.usage?.input_tokens)&&Number.isInteger(result.parsed?.usage?.output_tokens)))verdict("通过：HTTP 200，收到有效 JSON","good");
+  else verdict("未通过：响应不是预期 JSON（或超出调试台解析限制）。","bad");
+ }
+}
+$("send").onclick=async()=>{
+ if(busy)return;
+ const name=$("scenario").value,s=scenarios[name],req=build(name);
+ if(!["auth","health","ready"].includes(name)&&!$("apiKey").value.trim()){verdict("请先填写 Gateway API Key，或选择缺少密钥测试。","bad");$("apiKey").focus();return}
+ if(name==="chat"&&!$("useRaw").checked&&(!$("model").value.trim()||!$("message").value.trim()||!Number.isInteger(Number($("tokens").value))||Number($("tokens").value)<1||Number($("tokens").value)>4096)){verdict("请填写非空模型、消息和 1–4096 的整数 Token 上限。","bad");return}
+ let count=1;if(name==="limit"){count=Number($("attempts").value);if(!Number.isInteger(count)||count<1||count>20){verdict("连续请求次数须为 1–20 的整数。","bad");return}}
+ active=new AbortController();const timer=setTimeout(()=>active?.abort("client_timeout"),90000);setBusy(true);reset();selectTab("tabRaw");verdict("请求进行中…","wait");
+ try{let r;for(let i=1;i<=count;i++){if(i>1)reset(false);r=await once(req,active.signal);record("请求 "+i,"HTTP "+r.status+(r.code?" · "+r.code:""));if(name!=="limit"||r.status!==200)break;}
+ if(name==="limit")selectTab("tabEvents");report(s,r,req);
+ }catch(e){verdict(active.signal.aborted?(active.signal.reason==="client_timeout"?"调试台 90 秒超时，已取消请求":"已取消请求"):"请求失败："+e.message,"bad")}
+ finally{clearTimeout(timer);active=null;setBusy(false)}
+};
+updateScenario();
+</script>
 </body>
 </html>

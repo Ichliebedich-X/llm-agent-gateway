@@ -1,278 +1,509 @@
-
 openapi: 3.0.3
-
 info:
   title: LLM Agent Gateway API
   version: 1.0.0
   description: |
     基于 Go 的 LLM Gateway，提供健康检查、普通聊天、SSE 流式聊天、
     API Key 鉴权、可选 Redis 请求限流、重试、熔断和 request_id 日志关联。
-
 servers:
-  - url: http://localhost:8080
-    description: 本地开发服务
-
+  - url: /
+    description: 当前打开文档的 Gateway（自动匹配端口）
 tags:
   - name: Health
     description: 健康检查
   - name: Chat
     description: 模型聊天
-
 paths:
   /health:
     get:
-      tags: [Health]
+      tags:
+        - Health
       summary: 存活检查
       responses:
         "200":
           description: 进程存活
           headers:
             X-Request-ID:
-              $ref: "#/components/headers/X-Request-ID"
+              $ref: '#/components/headers/X-Request-ID'
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/HealthResponse"
+                $ref: '#/components/schemas/HealthResponse'
               example:
                 status: ok
-
   /ready:
     get:
-      tags: [Health]
+      tags:
+        - Health
       summary: 就绪检查
       responses:
         "200":
-          description: 服务已就绪
+          description: 当前版本仅返回静态就绪状态，不检查 Redis 或 Provider
           headers:
             X-Request-ID:
-              $ref: "#/components/headers/X-Request-ID"
+              $ref: '#/components/headers/X-Request-ID'
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/HealthResponse"
+                $ref: '#/components/schemas/HealthResponse'
               example:
                 status: ok
-
   /v1/chat/completions:
     post:
-      tags: [Chat]
+      tags:
+        - Chat
       summary: 发起普通或 SSE 流式聊天
-      description: |
-        stream=false 返回完整 JSON；stream=true 返回 text/event-stream。
-
-        所有聊天请求均必须提供有效的 X-API-Key。
+      description: |-
         X-API-Key 认证始终开启，Redis 限流是可选功能。
-        Redis 限流是否启用由服务端配置决定。
-
-        请求可能因参数错误、认证失败、请求体过大、限流、
-        Provider 异常、熔断或超时而返回相应错误状态码。
-
+        请求体始终为 application/json；stream=false 返回完整 JSON；stream=true 返回 text/event-stream。
+        流式初始化失败返回对应 HTTP 状态码和 JSON 错误。初始化成功后，流事件由 message（delta 文本）、done（[DONE]）或 error（code/message）组成；HTTP 状态码仍为 200。收到 error 或连接关闭但未收到 done，不能视为成功。
+        请求体最多 1 MiB，max_tokens 为 1–4096。限流先于 Handler 校验（包括方法和请求体）。
       security:
         - GatewayApiKey: []
-
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ChatCompletionRequest"
-            example:
-              model: mock
-              stream: false
-              max_tokens: 128
-              messages:
-                - role: user
-                  content: "你好"
-
+              $ref: '#/components/schemas/ChatCompletionRequest'
+            examples:
+              normal:
+                summary: 非流式 · 完整 JSON
+                value:
+                  model: mock
+                  stream: false
+                  max_tokens: 128
+                  messages:
+                    - role: user
+                      content: 你好，请介绍一下自己。
+              stream:
+                summary: 流式 · SSE 实时输出
+                value:
+                  model: mock
+                  stream: true
+                  max_tokens: 128
+                  messages:
+                    - role: user
+                      content: 你好，请介绍一下自己。
+              invalidRequest:
+                summary: 参数错误 · 400（空消息）
+                value:
+                  model: mock
+                  stream: false
+                  max_tokens: 128
+                  messages: []
       responses:
         "200":
           description: 普通 JSON 或 SSE 流式响应
           headers:
             X-Request-ID:
-              $ref: "#/components/headers/X-Request-ID"
+              $ref: '#/components/headers/X-Request-ID'
             X-RateLimit-Limit:
-              $ref: "#/components/headers/X-RateLimit-Limit"
+              $ref: '#/components/headers/X-RateLimit-Limit'
             X-RateLimit-Remaining:
-              $ref: "#/components/headers/X-RateLimit-Remaining"
+              $ref: '#/components/headers/X-RateLimit-Remaining'
             X-RateLimit-Reset:
-              $ref: "#/components/headers/X-RateLimit-Reset"
+              $ref: '#/components/headers/X-RateLimit-Reset'
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ChatCompletionResponse"
+                $ref: '#/components/schemas/ChatCompletionResponse'
               example:
                 provider: mock
                 model: mock
-                content: "Mock reply：收到的消息：你好"
+                content: Mock reply：收到的消息：你好
                 usage:
                   input_tokens: 0
                   output_tokens: 0
             text/event-stream:
               schema:
                 type: string
-              example: |
-                event: message
-                data: {"delta":"Mock reply: "}
+                description: SSE 文本事件流；message 的 data 是 {delta}，done 的 data 是原始 [DONE]，error 的 data 是 {code,message}（不包含外层 error）。连接取消时可能没有终止事件。
+              examples:
+                success:
+                  summary: 正常结束（完整 Mock 流）
+                  value: |+
+                    event: message
+                    data: {"delta":"Mock reply: "}
 
-                event: done
-                data: [DONE]
+                    event: message
+                    data: {"delta":"收到你的消息"}
+
+                    event: message
+                    data: {"delta":"，这是流式输出。"}
+
+                    event: done
+                    data: [DONE]
+
+                timeout:
+                  summary: 生成途中超时（HTTP 仍为 200）
+                  value: |+
+                    event: message
+                    data: {"delta":"Mock reply: "}
+
+                    event: error
+                    data: {"code":"provider_timeout","message":"模型服务请求超时"}
+
+                upstreamError:
+                  summary: 生成途中上游错误
+                  value: |+
+                    event: error
+                    data: {"code":"provider_error","message":"模型服务返回异常"}
+
+                internalError:
+                  summary: 生成途中内部错误
+                  value: |+
+                    event: error
+                    data: {"code":"internal_error","message":"内部服务错误"}
+
+                providerLimited:
+                  summary: 生成途中上游限流
+                  value: |+
+                    event: error
+                    data: {"code":"provider_rate_limited","message":"模型服务请求频率超出限制"}
+
+                providerUnavailable:
+                  summary: 生成途中上游不可用
+                  value: |+
+                    event: error
+                    data: {"code":"provider_unavailable","message":"模型服务暂时不可用"}
+
+                authentication:
+                  summary: 流启动后上游认证失败
+                  value: |+
+                    event: error
+                    data: {"code":"provider_authentication_failed","message":"模型服务认证失败"}
+
+                invalidRequest:
+                  summary: 流启动后上游拒绝请求
+                  value: |+
+                    event: error
+                    data: {"code":"invalid_request","message":"模型服务拒绝了当前请求"}
+
+                circuitOpen:
+                  summary: 流启动后收到熔断类错误（取决于 Provider）
+                  value: |+
+                    event: error
+                    data: {"code":"circuit_open","message":"模型服务已熔断，请稍后再试"}
 
         "400":
-          $ref: "#/components/responses/InvalidRequest"
-
-        "401":
-          $ref: "#/components/responses/InvalidAPIKey"
-
-        "405":
-          description: 请求方法错误
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-        "413":
-          description: 请求体过大
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-        "429":
-          description: 请求频率超限
+          description: JSON 解析失败、本地参数校验失败或上游拒绝请求
           headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidJSON:
+                  summary: JSON 格式、类型或未知字段错误
+                  value:
+                    error:
+                      code: invalid_json
+                      message: 请求体不是合法 JSON
+                extraJSON:
+                  summary: 多余 JSON 内容
+                  value:
+                    error:
+                      code: invalid_json
+                      message: 请求体只能包含一个 JSON 对象
+                emptyModel:
+                  summary: 模型名称为空
+                  value:
+                    error:
+                      code: invalid_request
+                      message: 模型名称不能为空
+                emptyMessages:
+                  summary: 消息列表为空
+                  value:
+                    error:
+                      code: invalid_request
+                      message: 消息列表不能为空
+                invalidTokens:
+                  summary: Token 上限不合法
+                  value:
+                    error:
+                      code: invalid_request
+                      message: max_tokens 必须在 1 到 4096 之间
+                invalidRole:
+                  summary: 消息角色非法
+                  value:
+                    error:
+                      code: invalid_request
+                      message: 消息角色不合法
+                emptyContent:
+                  summary: 消息内容为空
+                  value:
+                    error:
+                      code: invalid_request
+                      message: 消息内容不能为空
+                providerRejected:
+                  summary: 上游拒绝请求
+                  value:
+                    error:
+                      code: invalid_request
+                      message: 模型服务拒绝了当前请求
+        "401":
+          description: 客户端 Gateway API Key 缺失或错误
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                auth:
+                  summary: 客户端密钥无效
+                  value:
+                    error:
+                      code: invalid_api_key
+                      message: API Key 无效
+        "405":
+          description: 方法不是 POST（认证和限流中间件通过后）
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+            Allow:
+              description: 接受的请求方法
+              schema:
+                type: string
+                example: POST
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                method:
+                  summary: 方法不允许
+                  value:
+                    error:
+                      code: method_not_allowed
+                      message: 仅允许 POST 请求
+        "413":
+          description: 请求体超过 1 MiB，首次 JSON 解析触发大小限制
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                large:
+                  summary: 请求体过大
+                  value:
+                    error:
+                      code: request_too_large
+                      message: 请求体过大
+        "429":
+          description: 网关 Redis 限流或模型服务上游限流；仅网关自身限流保证返回 Retry-After
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
             Retry-After:
-              description: 建议客户端等待的秒数
+              description: 网关限流时建议等待的秒数；上游限流不保证存在
               schema:
                 type: integer
                 minimum: 1
-            X-Request-ID:
-              $ref: "#/components/headers/X-Request-ID"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
-              example:
-                error:
-                  code: rate_limited
-                  message: "请求频率超过限制，请稍后再试"
-
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-        "501":
-          description: 当前 Provider 不支持该请求能力
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-              example:
-                error:
-                  code: not_implemented
-                  message: "当前模型服务不支持该请求能力"
-
-        "502":
-          description: Provider 响应异常
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-        "503":
-          description: Provider 或限流服务不可用
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: '#/components/schemas/ErrorResponse'
               examples:
-                providerUnavailable:
+                gateway:
+                  summary: 网关限流
+                  value:
+                    error:
+                      code: rate_limited
+                      message: 请求频率超过限制，请稍后再试
+                provider:
+                  summary: 上游限流
+                  value:
+                    error:
+                      code: provider_rate_limited
+                      message: 模型服务请求频率超出限制
+        "500":
+          description: 网关内部未分类错误
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internal:
+                  summary: 内部错误
+                  value:
+                    error:
+                      code: internal_error
+                      message: 内部服务错误
+        "501":
+          description: 仅流式请求：当前 Gateway 不实现 StreamChatGateway 接口
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unsupported:
+                  summary: 流式能力未实现
+                  value:
+                    error:
+                      code: stream_not_supported
+                      message: 当前服务不支持流式响应
+        "502":
+          description: 上游服务返回异常
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                upstream:
+                  summary: 模型服务异常
+                  value:
+                    error:
+                      code: provider_error
+                      message: 模型服务返回异常
+        "503":
+          description: 上游认证失败、不可用、熔断或 Redis 限流器不可用
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                auth:
+                  summary: 上游认证失败
+                  value:
+                    error:
+                      code: provider_authentication_failed
+                      message: 模型服务认证失败
+                unavailable:
+                  summary: 模型服务不可用
                   value:
                     error:
                       code: provider_unavailable
-                      message: "模型服务暂时不可用"
-                circuitOpen:
+                      message: 模型服务暂时不可用
+                circuit:
+                  summary: 熔断
                   value:
                     error:
                       code: circuit_open
-                      message: "模型服务已熔断，请稍后再试"
-                rateLimiterUnavailable:
+                      message: 模型服务已熔断，请稍后再试
+                redis:
+                  summary: Redis 故障且 fail-closed
                   value:
                     error:
                       code: rate_limiter_unavailable
-                      message: "限流服务暂时不可用"
-
+                      message: 限流服务暂时不可用
         "504":
-          description: Provider 请求超时
+          description: 模型调用超时或网关调用总预算超时（尚未开始 SSE 响应）
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                timeout:
+                  summary: 模型调用超时
+                  value:
+                    error:
+                      code: provider_timeout
+                      message: 模型服务请求超时
 components:
   securitySchemes:
     GatewayApiKey:
       type: apiKey
       in: header
       name: X-API-Key
-      description: "X-API-Key 认证始终开启，Redis 限流是可选功能"
-
+      description: X-API-Key 认证始终开启，Redis 限流是可选功能。仅填写 GATEWAY_API_KEY（不是 MODEL_API_KEY）。
   headers:
     X-Request-ID:
-      description: 服务端生成的请求标识
+      description: 本次请求的追踪标识，可用于关联服务端日志
       schema:
         type: string
-
     X-RateLimit-Limit:
-      description: 当前窗口允许的最大请求数
+      description: 当前窗口允许的最大请求数；仅在启用限流且 Redis 判断成功时出现
       schema:
         type: integer
-
     X-RateLimit-Remaining:
-      description: 当前窗口剩余请求数
+      description: 当前窗口剩余请求数；拒绝时为 0
       schema:
         type: integer
-
     X-RateLimit-Reset:
-      description: 当前窗口剩余秒数
+      description: 当前窗口剩余秒数，向上取整（不是 Unix 时间戳）
       schema:
         type: integer
-
-  responses:
-    InvalidRequest:
-      description: 请求参数错误
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-          example:
-            error:
-              code: invalid_request
-              message: "消息列表不能为空"
-
-    InvalidAPIKey:
-      description: API Key 缺失或错误
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-          example:
-            error:
-              code: invalid_api_key
-              message: "API Key 无效"
-
-    InternalError:
-      description: 未知内部错误
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-          example:
-            error:
-              code: internal_error
-              message: "内部服务错误"
-
   schemas:
     ChatCompletionRequest:
       type: object
+      additionalProperties: false
       required:
         - model
         - messages
@@ -280,26 +511,28 @@ components:
       properties:
         model:
           type: string
-          example: deepseek-chat
-
+          example: mock
+          minLength: 1
+          description: 模型名称。Mock 不访问真实模型；真实模型由服务端 Provider 配置决定。
         stream:
           type: boolean
           default: false
-
+          description: false 返回完整 JSON；true 返回 SSE。
         max_tokens:
           type: integer
           minimum: 1
           maximum: 4096
           example: 128
-
+          description: 本次允许生成的最大 token 数（1–4096）。Mock 不进行真实 token 计量。
         messages:
           type: array
           minItems: 1
           items:
-            $ref: "#/components/schemas/ChatMessage"
-
+            $ref: '#/components/schemas/ChatMessage'
+          description: 按顺序传入对话历史；至少一条消息。
     ChatMessage:
       type: object
+      additionalProperties: false
       required:
         - role
         - content
@@ -311,11 +544,11 @@ components:
             - user
             - assistant
             - tool
-
+          description: system 系统指令，user 用户消息，assistant 历史助手消息，tool 工具消息
         content:
           type: string
           minLength: 1
-
+          description: 非空文本，不允许仅含空白字符
     ChatCompletionResponse:
       type: object
       required:
@@ -327,26 +560,20 @@ components:
         provider:
           type: string
           example: openaicompat
-
         model:
           type: string
           example: deepseek-chat
-
         content:
           type: string
-
         usage:
-          $ref: "#/components/schemas/Usage"
-
+          $ref: '#/components/schemas/Usage'
     Usage:
       type: object
       properties:
         input_tokens:
           type: integer
-
         output_tokens:
           type: integer
-
     ErrorResponse:
       type: object
       required:
@@ -362,7 +589,6 @@ components:
               type: string
             message:
               type: string
-
     HealthResponse:
       type: object
       required:

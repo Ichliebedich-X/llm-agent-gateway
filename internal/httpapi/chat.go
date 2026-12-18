@@ -181,7 +181,9 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
 			writeError(w, http.StatusMethodNotAllowed,
-				"method_not_allowed", "仅允许 POST 请求")
+				"method_not_allowed",
+				"仅允许 POST 请求",
+			)
 			return
 		}
 
@@ -220,28 +222,36 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 		var extra any
 		if err := decoder.Decode(&extra); err != io.EOF {
 			writeError(w, http.StatusBadRequest,
-				"invalid_json", "请求体只能包含一个 JSON 对象")
+				"invalid_json",
+				"请求体只能包含一个 JSON 对象",
+			)
 			return
 		}
 
 		// 校验模型名称
 		if strings.TrimSpace(input.Model) == "" {
 			writeError(w, http.StatusBadRequest,
-				"invalid_request", "模型名称不能为空")
+				"invalid_request",
+				"模型名称不能为空",
+			)
 			return
 		}
 
 		// 校验消息数组
 		if len(input.Messages) == 0 {
 			writeError(w, http.StatusBadRequest,
-				"invalid_request", "消息列表不能为空")
+				"invalid_request",
+				"消息列表不能为空",
+			)
 			return
 		}
 
 		// 校验 max_tokens
 		if input.MaxTokens <= 0 || input.MaxTokens > maxTokensLimit {
 			writeError(w, http.StatusBadRequest,
-				"invalid_request", "max_tokens 必须在 1 到 4096 之间")
+				"invalid_request",
+				"max_tokens 必须在 1 到 4096 之间",
+			)
 			return
 		}
 
@@ -256,13 +266,17 @@ func NewChatHandler(gw ChatGateway) http.Handler {
 				llm.RoleAssistant, llm.RoleTool:
 			default:
 				writeError(w, http.StatusBadRequest,
-					"invalid_request", "消息角色不合法")
+					"invalid_request",
+					"消息角色不合法",
+				)
 				return
 			}
 
 			if strings.TrimSpace(msg.Content) == "" {
 				writeError(w, http.StatusBadRequest,
-					"invalid_request", "消息内容不能为空")
+					"invalid_request",
+					"消息内容不能为空",
+				)
 				return
 			}
 
